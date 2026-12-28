@@ -131,3 +131,276 @@ window.MMEnhancements={create(ctx){
   const hasPendingChanges=()=>!!(saveTimer||writingPendingSaves||newWritingBusy||busyId||writingDirty().length);
   return {banner,integrity,writing,teacher,actions,submit,input,change,flush,hasPendingChanges};
 }};
+
+/* Built-in math plugins. Only identifiers are persisted. Calculations stay in this tab. */
+window.MMModelPlugins=(()=>{
+  const catalog=[
+    {id:'stats',name:'描述统计',group:'数据分析',icon:'chart',tags:'均值 平均数 中位数 样本标准差 极值 std mean median',
+      desc:'汇总均值、中位数、样本标准差和取值范围。',
+      hint:'输入一组数值，支持一行或多行。',example:'12.4  15.8  14.2  16.5  13.6  15.1'},
+    {id:'linear',name:'一元线性回归',group:'拟合与预测',icon:'target',tags:'直线拟合 最小二乘 回归系数 R2 R² OLS',
+      desc:'用最小二乘法拟合直线，查看方程和拟合优度。',
+      hint:'每行两列，依次为自变量 x 和因变量 y。',example:'1  2.1\n2  4.2\n3  5.9\n4  8.1\n5  9.8'},
+    {id:'topsis',name:'TOPSIS 综合评价',group:'综合评价',icon:'layers',tags:'排名 方案 排序 多指标 优劣解距离法 决策 权重',
+      desc:'设置指标方向和权重，按相对接近度排列方案。',
+      hint:'每行一个方案，每列一个指标。采用向量归一化。',example:'85  32  90\n92  45  86\n78  28  95\n88  36  92',weights:'0.4, -0.3, 0.3'},
+    {id:'errors',name:'预测误差分析',group:'拟合与预测',icon:'play',tags:'精度 误差 MAE RMSE MAPE 均方根误差 绝对误差',
+      desc:'比较实际值和预测值，计算 MAE、RMSE 和 MAPE。',
+      hint:'每行两列，依次为实际值和预测值。',example:'100  98\n115  120\n130  124\n140  143'}
+  ];
+  const fail=message=>{throw new Error(message);};
+  function numbers(line){
+    // Keep empty spreadsheet cells invalid rather than silently shifting columns.
+    const parts=line.split(/[,，\t]/).flatMap(part=>part.trim().split(/\s+/));
+    return parts.map(s=>{
+      if(!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(s))fail('请仅输入数字，检查是否有空单元格、表头或多余分隔符。');
+      const n=Number(s);
+      if(!Number.isFinite(n)||Math.abs(n)>1e60||(Math.abs(n)<1e-60&&(n!==0||/[1-9]/.test(s.split(/e/i)[0]))))fail('数值超出计算范围，请先调整单位。');
+      return n;
+    });
+  }
+  // Compensated summation retains small terms when samples have different scales.
+  function sum(values){
+    let total=0,correction=0;
+    for(const v of values){
+      const next=total+v;
+      correction+=Math.abs(total)>=Math.abs(v)?(total-next)+v:(v-next)+total;
+      total=next;
+    }
+    return total+correction;
+  }
+  const mean=values=>values.every(n=>n===values[0])?values[0]:sum(values)/values.length;
+  const sq=n=>n*n;
+  function compute(id,text,weights=''){
+    if(!text.trim())fail('请先输入数据或填入示例。');
+    if(text.length>100000||weights.length>2000)fail('数据过长，请分批计算。');
+    const rows=text.split(/[\r\n;；]+/).filter(x=>x.trim()).map(numbers);
+    if(!rows.length)fail('请先输入数据或填入示例。');
+    const n=rows.length,cols=rows[0].length;
+    if(id==='stats'){
+      const a=rows.flat().sort((a,b)=>a-b),size=a.length,avg=mean(a),mid=Math.floor(size/2);
+      return {n:size,avg,median:size%2?a[mid]:(a[mid-1]+a[mid])/2,
+        sd:size>1?Math.sqrt(sum(a.map(x=>sq(x-avg)))/(size-1)):null,min:a[0],max:a.at(-1)};
+    }
+    if(id==='topsis'){
+      if(n<2||n>100||cols<2||cols>30||rows.some(r=>r.length!==cols))fail('请提供 2 至 100 个方案，每行包含相同的 2 至 30 个指标。');
+      const w=weights.trim()?numbers(weights):Array(cols).fill(1);
+      if(w.length!==cols||w.every(x=>x===0))fail('权重数量须与列数一致，且至少有一个非零权重。');
+      const scale=w.map((weight,j)=>{
+        const norm=Math.sqrt(sum(rows.map(r=>sq(r[j]))));
+        return norm?weight/norm:0;
+      });
+      const matrix=rows.map(row=>row.map((v,j)=>v*scale[j]));
+      const ideal=fn=>scale.map((_,j)=>fn(...matrix.map(row=>row[j])));
+      const best=ideal(Math.max),worst=ideal(Math.min);
+      if(best.every((v,j)=>v===worst[j]))fail('有效指标没有差异，无法区分方案。');
+      const distance=(row,target)=>Math.hypot(...row.map((v,j)=>v-target[j]));
+      const ranking=matrix.map((row,i)=>{
+        const positive=distance(row,best),negative=distance(row,worst);
+        return {index:i+1,score:negative/(positive+negative)};
+      }).sort((a,b)=>b.score-a.score);
+      let rank=1;
+      ranking.forEach((item,i)=>{
+        if(i&&ranking[i-1].score-item.score>1e-12)rank=i+1;
+        item.rank=rank;
+      });
+      return {ranking,weights:w};
+    }
+    if(rows.some(r=>r.length!==2))fail('每行应当正好有两个数值。');
+    if(id==='linear'){
+      const dx=rows.map(r=>r[0]-rows[0][0]),dy=rows.map(r=>r[1]-rows[0][1]);
+      const x=mean(dx),y=mean(dy);
+      const xx=sum(dx.map(v=>sq(v-x))),yy=sum(dy.map(v=>sq(v-y)));
+      if(n<2||!xx)fail('请至少输入两个不同的 x 值。');
+      const xy=sum(dx.map((v,i)=>(v-x)*(dy[i]-y)));
+      const slope=xy/xx;
+      return {n,slope,intercept:sum([rows[0][1],-slope*rows[0][0],y,-slope*x]),r2:yy?Math.min(1,sq(xy)/(xx*yy)):null};
+    }
+    if(id!=='errors')fail('未知插件');
+    const errors=rows.map(([a,b])=>Math.abs(a-b));
+    const relative=rows.filter(([a])=>a!==0).map(([a,b])=>Math.abs((a-b)/a));
+    return {n,mae:sum(errors)/n,rmse:Math.sqrt(sum(errors.map(sq))/n),
+      mape:relative.length?100*sum(relative)/relative.length:null,skipped:n-relative.length};
+  }
+
+  const tr=s=>window.MMAcademicUI.text(s);
+  const label=s=>window.MMAcademicUI.system(s);
+  const fmt=n=>n===null?tr('未定义'):String(Number(n.toPrecision(7)));
+  function describe(id,data){
+    const count=tr('样本数')+'  '+data.n;
+    switch(id){
+      case 'stats':return [count,tr('均值')+'  '+fmt(data.avg),tr('中位数')+'  '+fmt(data.median),
+        tr('样本标准差')+'  '+fmt(data.sd),tr('取值范围')+'  ['+fmt(data.min)+', '+fmt(data.max)+']'];
+      case 'linear':return [count,'ŷ = '+fmt(data.slope)+'x '+(data.intercept<0?'− ':'+ ')+fmt(Math.abs(data.intercept)),
+        'R² = '+fmt(data.r2)+(data.r2===null?'  ('+tr('因变量为常数')+')':'')];
+      case 'errors':return [count,'MAE = '+fmt(data.mae),'RMSE = '+fmt(data.rmse),
+        'MAPE = '+fmt(data.mape)+(data.mape===null?'':'%'),...(data.skipped?[tr('MAPE 已排除实际值为零的行数')+'  '+data.skipped]:[])];
+      case 'topsis':return [tr('有向权重')+'  '+data.weights.map(fmt).join(', '),tr('排名 / 方案编号 / 相对接近度'),
+        ...data.ranking.map(r=>[r.rank,r.index,fmt(r.score)].join('  /  '))];
+    }
+  }
+  // Each mark depicts the actual calculation, reused in the heading and list.
+  const marks={
+    stats:'<rect x="4" y="15" width="6" height="13" rx="2" opacity=".52"/><rect x="13" y="5" width="6" height="23" rx="2"/><rect x="22" y="10" width="6" height="18" rx="2" opacity=".74"/>',
+    linear:'<path d="M4 25 28 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="6" cy="16" r="2.6"/><circle cx="14" cy="10" r="2.6"/><circle cx="18" cy="21" r="2.6"/><circle cx="26" cy="15" r="2.6"/>',
+    topsis:'<path d="m16 3 14 7-14 7L2 10Z"/><path d="m2 16 3.7-1.9L16 19.3l10.3-5.2L30 16l-14 7Z" opacity=".75"/><path d="m2 22 3.7-1.9L16 25.3l10.3-5.2L30 22l-14 7Z" opacity=".5"/>',
+    errors:'<g fill="none" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round"><path d="m3 20 7-10 9 13 10-14"/><path d="m3 11 7 9 9-11 10 11" opacity=".5"/></g>'
+  };
+  const mark=id=>`<span class="mp-mark mp-${id}" aria-hidden="true"><svg viewBox="0 0 32 32" fill="currentColor">${marks[id]}</svg></span>`;
+  const groups=['全部推荐',...new Set(catalog.map(p=>p.group))];
+  function create({I,showDialog,toast,space,insert}){
+    const storageKey=()=>'mathmodel-plugins-v1:'+window.MM.storageBinding()+':'+space();
+    function installed(){
+      try{
+        const ids=JSON.parse(localStorage.getItem(storageKey())||'[]');
+        return catalog.filter(p=>Array.isArray(ids)&&ids.includes(p.id));
+      }catch{return [];}
+    }
+    function save(list){
+      try{localStorage.setItem(storageKey(),JSON.stringify(list.map(p=>p.id)));return true;}
+      catch{toast(tr('无法保存插件，请允许浏览器使用本地存储。'),true);return false;}
+    }
+    function shortcuts(){
+      return installed().map(p=>`<button type="button" data-plugin-run="${p.id}">${mark(p.id)}${label(p.name)}</button>`).join('');
+    }
+    function page(){
+      return `<section class="mp-store">
+        <div class="mp-toolbar">
+          <div class="mp-search">${I('search')}<input type="search" maxlength="100" placeholder="搜索名称、说明或标签" aria-label="搜索插件" data-ui-attributes></div>
+          <button type="button" class="mp-installed" aria-pressed="false">${label('已安装')}<span></span></button>
+          <button type="button" class="mp-add">${I('plus')}${label('添加插件')}</button>
+        </div>
+        <div class="mp-catalog">
+          <div class="mp-intro">
+            <h1>${label('发现')} <em>${I('grid')}MathModel ${label('插件')}</em><br>${label('数据分析、拟合预测与综合评价')}</h1>
+            <div class="mp-art" aria-hidden="true">${catalog.map(p=>mark(p.id)).join('')}</div>
+          </div>
+          <div class="mp-filters">${groups.map((group,i)=>`<button type="button" data-mp-group="${i}" aria-pressed="${i===0}">${label(group)}</button>`).join('')}</div>
+          <div class="mp-results" aria-live="polite"></div>
+          <p class="mp-note">${I('shield')}${label('数据在浏览器内计算。安装后，可从对话框的「＋」打开。')}</p>
+        </div>
+      </section>`;
+    }
+    function mount(el){
+      const search=el.querySelector('input'),toggle=el.querySelector('.mp-installed'),results=el.querySelector('.mp-results');
+      const filters=[...el.querySelectorAll('[data-mp-group]')];
+      let selected=0,onlyInstalled=false;
+      function draw(){
+        const pinned=installed(),query=search.value.trim().toLowerCase();
+        const group=selected?groups[selected]:'';
+        const list=(onlyInstalled?pinned:catalog).filter(p=>(!group||p.group===group)&&
+          [p.name,p.desc,p.tags,p.group,tr(p.name),tr(p.desc),tr(p.group)].join(' ').toLowerCase().includes(query));
+        toggle.lastElementChild.textContent=pinned.length;
+        toggle.setAttribute('aria-pressed',String(onlyInstalled));
+        filters.forEach((f,i)=>f.setAttribute('aria-pressed',String(selected===i)));
+        const heading=onlyInstalled?'已安装':query?'搜索结果':group||'推荐插件';
+        results.innerHTML=`<h2>${label(heading)} <small>${list.length}</small></h2>
+          <div class="mp-grid">${list.map(p=>{
+            const active=pinned.includes(p),action=active?'移除插件':'安装插件';
+            return `<div class="mp-item">
+              <button type="button" class="mp-launch" data-plugin-run="${p.id}">
+                ${mark(p.id)}<span><strong>${label(p.name)}</strong><small>${label(p.desc)}</small></span>
+              </button>
+              <button type="button" class="mp-pin" data-mp-pin="${p.id}" aria-pressed="${active}" title="${action}" data-ui-attributes>
+                ${I(active?'check':'plus')}<span class="mp-sr">${label(action)} ${label(p.name)}</span>
+              </button>
+            </div>`;
+          }).join('')}</div>
+          ${list.length?'':`<div class="mp-empty">${label(onlyInstalled&&!pinned.length?'还没有安装插件':'没有匹配的插件')}<button type="button" data-mp-reset>${label('查看全部插件')}</button></div>`}`;
+      }
+      function reset(){
+        onlyInstalled=false;selected=0;search.value='';draw();
+      }
+      search.addEventListener('input',draw);
+      toggle.onclick=()=>{onlyInstalled=!onlyInstalled;selected=0;search.value='';draw();};
+      el.querySelector('.mp-add').onclick=()=>manage(draw);
+      el.addEventListener('click',e=>{
+        const target=e.target.closest('button');
+        if(!target)return;
+        if(target.hasAttribute('data-mp-reset'))reset();
+        if(target.hasAttribute('data-mp-group')){
+          selected=Number(target.dataset.mpGroup);draw();
+        }
+        if(target.dataset.mpPin){
+          const item=catalog.find(p=>p.id===target.dataset.mpPin),ids=installed(),added=!ids.includes(item);
+          if(!save(added?[...ids,item]:ids.filter(p=>p!==item)))return;
+          draw();
+          (results.querySelector(`[data-mp-pin="${item.id}"]`)||toggle).focus({preventScroll:true});
+          toast(tr(item.name)+' · '+tr(added?'已添加到对话工具栏':'已从对话工具栏移除'));
+        }
+      });
+      draw();
+    }
+    function manage(draw){
+      const pinned=installed();
+      showDialog(label('添加插件'),`<p class="mp-info">${label('勾选要在对话框「＋」中显示的插件。仅保存在当前浏览器的当前账号下。')}</p>
+        <div class="mp-manage">${catalog.map(p=>`<label>${mark(p.id)}${label(p.name)}<input type="checkbox" value="${p.id}" ${pinned.includes(p)?'checked':''}></label>`).join('')}</div>`);
+      const modal=document.querySelector('#modal');
+      const apply=document.createElement('button');
+      apply.type='button';apply.className='btn primary';apply.textContent=tr('保存');
+      modal.querySelector('.modal-footer').append(apply);
+      apply.onclick=()=>{
+        const list=catalog.filter(p=>modal.querySelector(`input[value="${p.id}"]`).checked);
+        if(save(list)){modal.close();draw();}
+        else modal.querySelector('.mp-info').textContent=tr('无法保存插件，请允许浏览器使用本地存储。');
+      };
+    }
+
+    function run(id){
+      const p=catalog.find(item=>item.id===id);
+      if(!p||!['student','mentor'].includes(space()))return;
+      const inChat=!!document.querySelector('.desk-box');
+      showDialog(`${mark(id)}${label(p.name)}`,`<div class="mp-work">
+        <div class="mp-input-head"><label for="mp-data">${label('输入数据')}</label>
+        <button type="button" data-example>${label('填入示例')}</button></div>
+        <p>${label(p.hint)} ${label('用空格、逗号或制表符分隔，可直接粘贴表格中的数字。')}</p>
+        <textarea id="mp-data" rows="5" spellcheck="false" placeholder="${p.example}"></textarea>
+        ${p.weights?`<label for="mp-weights">${label('有向权重')}</label><p>${label('每列填一个权重。效益型填正数，成本型填负数。留空按等权效益型计算。')}</p>
+          <input id="mp-weights" type="text" placeholder="${p.weights}" autocomplete="off">`:''}
+        <p class="mp-error" role="alert"></p>
+        <pre class="mp-output" aria-live="polite" hidden></pre>
+      </div>`);
+      const modal=document.querySelector('#modal'),input=modal.querySelector('#mp-data'),weights=modal.querySelector('#mp-weights');
+      const output=modal.querySelector('.mp-output'),error=modal.querySelector('.mp-error'),footer=modal.querySelector('.modal-footer');
+      footer.innerHTML=`<button type="button" class="btn" data-close>${label('关闭')}</button>
+        <button type="button" class="btn" data-calc>${label('计算')}</button>
+        <button type="button" class="btn primary" data-insert disabled>${label(inChat?'插入对话':'插入新对话')}</button>`;
+      const add=footer.querySelector('[data-insert]'),calculate=footer.querySelector('[data-calc]');
+      function clear(){
+        add.disabled=true;output.hidden=true;output.textContent='';error.textContent='';
+        calculate.classList.add('primary');add.classList.remove('primary');
+      }
+      clear();
+      modal.querySelector('.mp-work').oninput=clear;
+      modal.querySelector('[data-example]').onclick=()=>{
+        if((input.value.trim()||weights?.value.trim())&&!confirm(tr('用示例替换当前输入？')))return;
+        input.value=p.example;
+        if(weights)weights.value=p.weights;
+        clear();input.focus();
+      };
+      calculate.onclick=()=>{
+        clear();
+        try{
+          const data=compute(id,input.value,weights?.value);
+          output.textContent=describe(id,data).join('\n');
+          output.hidden=false;add.disabled=false;
+          calculate.classList.remove('primary');add.classList.add('primary');
+          output.scrollIntoView({block:'nearest'});
+        }catch(e){error.textContent=tr(e.message);error.scrollIntoView({block:'nearest'});}
+      };
+      add.onclick=()=>{
+        if(!insert('【'+tr(p.name)+'】\n'+output.textContent)){
+          error.textContent=tr('添加后将超出对话字数限制，请缩短原有草稿或复制部分结果。');return;
+        }
+        modal.close();
+        document.querySelector('#question')?.focus();
+      };
+      modal.addEventListener('close',()=>{
+        input.value='';if(weights)weights.value='';output.textContent='';
+      },{once:true});
+      input.focus();
+    }
+    return {page,mount,shortcuts,run};
+  }
+  return {create,compute};
+})();

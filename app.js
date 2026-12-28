@@ -134,6 +134,7 @@
     root.innerHTML=emailFeature.formalize(portal.qualify(`<div class="layout space-${space}${space==='admin'?'':' desk-layout'}"><div class="mobile-shade" data-action="menu"></div>${space==='admin'?standardSidebar(currentNav):deskSidebar(currentNav)}<div class="shell"><header class="topbar"><button class="icon-btn menu-toggle" aria-label="展开或收起导航" data-action="menu">${I('menu')}</button><div class="breadcrumb"><span>${portal.names[space]}</span><span>/</span><strong>${label}</strong></div><div class="top-actions">${accountMenu()}</div></header>${instanceNotice()}<main class="main" id="main" tabindex="-1">${view()}${footer()}</main></div></div>`));
     window.MMAcademicUI?.mount({route,recordId:routeId,space});
     if($('.desk-box'))bindChatDesk();
+    if(route==='plugins')plugins.mount($('.mp-store'));
     hydrate();
   }
   function standardSidebar(currentNav){
@@ -147,7 +148,7 @@
     // Keep the portal menu as the sole source of allowed destinations and captions.
     const student=space==='student';
     const main=[portal.homeKey(space),'overview',student?'workspace':'teacher','training','submissions'];
-    const shortcuts=student?['notifications','chat','knowledge']:['chat','knowledge'];
+    const shortcuts=student?['notifications','chat','knowledge','plugins']:['chat','knowledge','plugins'];
     const navLabel=student?'学生端导航':'教师端导航';
     const byKey=new Map(items.map(item=>[item[0],item]));
     const links=keys=>keys.filter(key=>byKey.has(key)).map(key=>navItem(...byKey.get(key))).join('');
@@ -196,7 +197,7 @@
   function groupedNav(items){let previous='';return items.map(([key,name,icon,group])=>{const heading=group!==previous?`<div class="nav-group" data-ui-label>${E(group)}</div>`:'';previous=group;return heading+navItem(key,name,icon);}).join('');}
   function accountMenu(){const user=window.MMPlatformAPI.user,initial=space==='student'?'学':space==='mentor'?'教':'管';return `<details class="academic-account-menu"><summary class="avatar" aria-label="账号菜单" title="账号菜单" data-ui-attributes>${initial}</summary><div class="academic-account-dropdown"><strong>${E(user?.displayName||'本机预览')}</strong>${user?`<small>${E(user.email)}</small>`:''}<a href="#${space==='admin'?'admin-config':'account'}" data-ui-label>${space==='admin'?'平台配置':'我的账号'}</a>${user?`${act('server-sync','同步数据','clock','small')}${act('server-export-draft','导出当前草稿','download','small')}${act('server-logout','退出账号','back','small')}`:`<a href="#login/${space}" data-ui-label>返回登录入口</a>`}</div></details>`;}
   function navItem(key,name,icon){const active=key===route||(key===portal.homeKey(space)&&route==='tutor'&&!chatId);return `<a class="nav-item ${active?'active':''}" href="#${key}" ${active?'aria-current="page"':''}>${I(icon)}<span>${E(name)}</span></a>`;}
-  function view(){const emailView=emailFeature.view();if(emailView!==null)return emailView;const spaceView=portal.view();if(spaceView!==null)return spaceView;switch(route){case'workspace':return workspace();case'knowledge':return knowledge();case'home':case'mentor-home':case'tutor':return chatDesk();case'overview':return home();case'papers':return papers()+emailFeature.paperSection();case'writing':return extra.writing();case'integrity':return extra.integrity();case'training':return training();case'competition':return competition();case'progress':return progress();case'teacher':return teacher();case'settings':return settings();default:return home();}}
+  function view(){if(route==='plugins')return plugins.page();const emailView=emailFeature.view();if(emailView!==null)return emailView;const spaceView=portal.view();if(spaceView!==null)return spaceView;switch(route){case'workspace':return workspace();case'knowledge':return knowledge();case'home':case'mentor-home':case'tutor':return chatDesk();case'overview':return home();case'papers':return papers()+emailFeature.paperSection();case'writing':return extra.writing();case'integrity':return extra.integrity();case'training':return training();case'competition':return competition();case'progress':return progress();case'teacher':return teacher();case'settings':return settings();default:return home();}}
   function stat(label,value,unit,icon,note){return `<div class="stat"><div class="stat-top"><span>${label}</span><span class="stat-icon">${I(icon)}</span></div><div class="stat-value">${value}<small>${unit}</small></div><div class="stat-note">${note}</div></div>`;}
   function heroArt(){let lines='';for(let i=0;i<15;i++){const y=55+i*9;lines+=`<path d="M40 ${y+75} Q150 ${y-75} 240 ${y+22} T440 ${y-45}"/><path d="M${80+i*17} 30 Q${10+i*18} 155 ${95+i*21} 285"/>`;}return `<div class="hero-art" aria-hidden="true"><svg viewBox="0 0 450 285" preserveAspectRatio="xMidYMid slice"><defs><pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".7" fill="#639b94" opacity=".4"/></pattern><linearGradient id="mesh" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#9ad0b5" stop-opacity=".2"/><stop offset="1" stop-color="#ace1c8" stop-opacity=".7"/></linearGradient></defs><rect width="450" height="285" fill="url(#dots)"/><g stroke="url(#mesh)" stroke-width=".7" fill="none">${lines}</g><g fill="#bcdfc9"><circle cx="206" cy="116" r="3"/><circle cx="318" cy="163" r="2.5"/><circle cx="151" cy="173" r="2"/></g><path d="M60 225h310 M94 250V37" stroke="#87b6ad" stroke-width=".7" opacity=".4"/></svg></div>`;}
   function home(){
@@ -248,6 +249,22 @@
   }
   // Shared conversation controls, with separate role shortcuts and in-memory drafts.
   const deskDrafts=new Map();
+  const plugins=window.MMModelPlugins.create({I,showDialog,toast,space:()=>space,insert:insertPluginResult});
+  function insertPluginResult(result){
+    const question=$('.desk-box #question');
+    const key=[M.storageBinding(),space,'new'].join(':');
+    const previous=question?question.value:deskDrafts.get(key)?.text||'';
+    const text=(previous?previous+'\n\n':'')+result;
+    if(text.length>12000)return false;
+    if(question){
+      question.value=text;
+      question.dispatchEvent(new Event('input',{bubbles:true}));
+    }else{
+      deskDrafts.set(key,{text});
+      go(portal.homeKey(space));
+    }
+    return true;
+  }
   let deskIntent='';
   const deskDraftKey=()=>[M.storageBinding(),space,chatId||'new'].join(':');
   function chatDesk(){
@@ -288,6 +305,8 @@
             <details class="desk-tools">
               <summary aria-label="更多工具" data-ui-attributes>${I('plus')}</summary>
               <div class="desk-options">
+                <a href="#plugins">${I('grid')}<span data-ui-label>插件中心</span></a>
+                <div class="mp-tools">${plugins.shortcuts()}</div>
                 ${conv?shortcuts:''}
                 <button type="button" data-action="import-paper">${I('upload')}<span data-ui-label>上传论文</span></button>
                 ${toolLinks.map(([key,label,icon])=>`<a href="#${key}">${I(icon)}<span data-ui-label>${label}</span></a>`).join('')}
@@ -331,6 +350,9 @@
     const body=$('#chat-body');
     body.scrollTop=body.scrollHeight;
     const tools=box.querySelector('.desk-toolbar');
+    tools.querySelector('.desk-tools').addEventListener('toggle',e=>{
+      if(e.target.open)tools.querySelector('.mp-tools').innerHTML=plugins.shortcuts();
+    });
     tools.inert=chatBusy;
     tools.addEventListener('click',e=>{
       const choice=e.target.closest('button,a');
@@ -352,6 +374,8 @@
   }
   document.addEventListener('click',e=>{
     document.querySelectorAll('.desk-toolbar details[open]').forEach(menu=>{if(!menu.contains(e.target))menu.open=false;});
+    const run=e.target.closest('[data-plugin-run]');
+    if(run&&run.closest('.mp-store,.desk-tools')&&!chatBusy)plugins.run(run.dataset.pluginRun);
   });
   document.addEventListener('keydown',e=>{
     if(e.key!=='Escape'||e.isComposing)return;
