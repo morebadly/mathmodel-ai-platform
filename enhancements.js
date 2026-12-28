@@ -260,6 +260,44 @@ window.MMModelPlugins=(()=>{
       try{localStorage.setItem(storageKey(),JSON.stringify(list.map(p=>p.id)));return true;}
       catch{toast(tr('无法保存插件，请允许浏览器使用本地存储。'),true);return false;}
     }
+    const services=[
+      {id:'math',name:'Math MCP',icon:'linear',desc:'描述统计、矩阵乘法、线性方程组'},
+      {id:'rigor',name:'Rigor MCP',icon:'stats',desc:'Pearson 和 Spearman 相关性、一元回归、Welch t 检验'}
+    ];
+    const names={descriptive_statistics:'描述统计',matrix_multiply:'矩阵乘法',solve_linear_system:'线性方程组',
+      pearson_correlation:'Pearson 相关性',spearman_correlation:'Spearman 秩相关',simple_linear_regression:'一元线性回归',two_sample_t_test:'Welch t 检验'};
+    const available=()=>services.filter(s=>window.MMPlatformAPI?.capabilities?.mcpServers?.includes(s.id));
+    function enabled(){
+      return available().filter(s=>{
+        try{return localStorage.getItem(storageKey()+':mcp:'+s.id)!=='off';}catch{return true;}
+      }).map(s=>s.id);
+    }
+    function serverList(){
+      if(!available().length)return '';
+      return `<section class="mp-services">
+        <h2>${label('MCP 自动调用')}</h2>
+        <div class="mp-grid">${available().map(s=>`<label class="mp-service">
+          ${mark(s.icon)}<span><strong>${s.name}</strong><small>${label(s.desc)}</small></span>
+          <input type="checkbox" role="switch" data-mcp="${s.id}" aria-label="${s.name}" ${enabled().includes(s.id)?'checked':''}>
+        </label>`).join('')}</div>
+        <p>${label('AI 按需在平台服务器上计算。调用后通常会再请求一次模型解读结果，每次请求分别计入额度。')}</p>
+      </section>`;
+    }
+    function trace(calls){
+      if(!Array.isArray(calls))return '';
+      const escape=window.MM.esc;
+      return calls.slice(0,3).map(call=>{
+        if(!call||!Object.hasOwn(names,call.name))return `<p class="mp-failed">${label(call?.reason==='unsupported'?'当前模型未接受工具调用，已使用普通对话。':'工具参数无效，未执行计算。')}</p>`;
+        const service=services.find(s=>s.id===call.server);
+        if(!service)return '';
+        const title=call.error?'调用未完成':'已调用';
+        return `<details class="mp-trace${call.error?' mp-failed':''}">
+          <summary>${label(title)} · ${service.name} · ${label(names[call.name])}</summary>
+          <strong>${label('输入数据')}</strong><pre>${escape(JSON.stringify(call.arguments))}</pre>
+          ${call.error?'':`<strong>${label('计算结果')}</strong><pre>${escape(JSON.stringify(call.result,null,2))}</pre>`}
+        </details>`;
+      }).join('');
+    }
     function shortcuts(){
       return installed().map(p=>`<button type="button" data-plugin-run="${p.id}">${mark(p.id)}${label(p.name)}</button>`).join('');
     }
@@ -275,6 +313,7 @@ window.MMModelPlugins=(()=>{
             <h1>${label('发现')} <em>${I('grid')}MathModel ${label('插件')}</em><br>${label('数据分析、拟合预测与综合评价')}</h1>
             <div class="mp-art" aria-hidden="true">${catalog.map(p=>mark(p.id)).join('')}</div>
           </div>
+          ${serverList()}
           <div class="mp-filters">${groups.map((group,i)=>`<button type="button" data-mp-group="${i}" aria-pressed="${i===0}">${label(group)}</button>`).join('')}</div>
           <div class="mp-results" aria-live="polite"></div>
           <p class="mp-note">${I('shield')}${label('数据在浏览器内计算。安装后，可从对话框的「＋」打开。')}</p>
@@ -284,6 +323,10 @@ window.MMModelPlugins=(()=>{
     function mount(el){
       const search=el.querySelector('input'),toggle=el.querySelector('.mp-installed'),results=el.querySelector('.mp-results');
       const filters=[...el.querySelectorAll('[data-mp-group]')];
+      el.querySelectorAll('[data-mcp]').forEach(input=>input.onchange=()=>{
+        try{localStorage.setItem(storageKey()+':mcp:'+input.dataset.mcp,input.checked?'on':'off');}
+        catch{input.checked=!input.checked;toast(tr('无法保存插件，请允许浏览器使用本地存储。'),true);}
+      });
       let selected=0,onlyInstalled=false;
       function draw(){
         const pinned=installed(),query=search.value.trim().toLowerCase();
@@ -293,6 +336,13 @@ window.MMModelPlugins=(()=>{
         toggle.lastElementChild.textContent=pinned.length;
         toggle.setAttribute('aria-pressed',String(onlyInstalled));
         filters.forEach((f,i)=>f.setAttribute('aria-pressed',String(selected===i)));
+        let matches=0;
+        el.querySelectorAll('.mp-service').forEach(row=>{
+          row.hidden=onlyInstalled||!!selected||!row.textContent.toLowerCase().includes(query);
+          if(!row.hidden)matches++;
+        });
+        if(el.querySelector('.mp-services'))el.querySelector('.mp-services').hidden=!matches;
+        results.hidden=!!matches&&!list.length;
         const heading=onlyInstalled?'已安装':query?'搜索结果':group||'推荐插件';
         results.innerHTML=`<h2>${label(heading)} <small>${list.length}</small></h2>
           <div class="mp-grid">${list.map(p=>{
@@ -400,7 +450,7 @@ window.MMModelPlugins=(()=>{
       },{once:true});
       input.focus();
     }
-    return {page,mount,shortcuts,run};
+    return {page,mount,shortcuts,run,enabled,trace};
   }
   return {create,compute};
 })();

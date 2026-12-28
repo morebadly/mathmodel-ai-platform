@@ -109,3 +109,20 @@ Object.assign(window.MMAcademicMessages,{
   "用示例替换当前输入？":["Replace your input with the example?","Заменить введённые данные примером?"],
   "添加后将超出对话字数限制，请缩短原有草稿或复制部分结果。":["Chat length limit exceeded. Shorten the draft or copy part of the result.","Превышен лимит сообщения. Сократите черновик или скопируйте часть результата."]
 });
+
+Object.assign(window.MMAcademicMessages,{
+  "MCP 自动调用":["Automatic MCP tools","Автовызов MCP"],
+  "描述统计、矩阵乘法、线性方程组":["Descriptive statistics, matrix products and linear systems","Статистика, умножение матриц и системы уравнений"],
+  "Pearson 和 Spearman 相关性、一元回归、Welch t 检验":["Pearson and Spearman correlations, regression and Welch’s t-test","Корреляции Пирсона и Спирмена, регрессия и t-тест Уэлча"],
+  "AI 按需在平台服务器上计算。调用后通常会再请求一次模型解读结果，每次请求分别计入额度。":["The AI uses these tools on our server as needed. A second request usually explains the results. Both requests count toward your quota.","ИИ использует инструменты на сервере платформы. Для объяснения результата обычно нужен второй запрос. Каждый запрос учитывается в лимите."],
+  "矩阵乘法":["Matrix product","Умножение матриц"],
+  "线性方程组":["Linear system","Система уравнений"],
+  "Pearson 相关性":["Pearson correlation","Корреляция Пирсона"],
+  "Spearman 秩相关":["Spearman correlation","Корреляция Спирмена"],
+  "Welch t 检验":["Welch’s t-test","t-тест Уэлча"],
+  "当前模型未接受工具调用，已使用普通对话。":["The model declined tools. Standard chat was used.","Модель не поддержала вызов. Использован обычный чат."],
+  "工具参数无效，未执行计算。":["Invalid tool arguments. No calculation ran.","Ошибка параметров. Расчёт не выполнялся."],
+  "调用未完成":["Tool unavailable","Вызов не завершён"],
+  "已调用":["Used","Вызвано"],
+  "计算结果":["Computed output","Результат"]
+});

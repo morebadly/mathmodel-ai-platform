@@ -1,0 +1,22 @@
+# Apply after the web compose file. Tool packages never enter the web image.
+services:
+  model-tools:
+    image: mathmodel-tools:${MCP_VERSION:?set MCP_VERSION}
+    network_mode: none
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 320m
+    cpus: 0.60
+    pids_limit: 48
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=16m"]
+    volumes: [mm_mcp_socket:/run/mm-tools]
+    restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: 2m, max-file: '2'}}
+  web:
+    volumes: [mm_mcp_socket:/run/mm-tools:ro]
+    environment:
+      MM_MCP_SOCKET: /run/mm-tools/model.sock
+volumes:
+  mm_mcp_socket: {}

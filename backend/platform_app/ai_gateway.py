@@ -20,10 +20,13 @@ async def _request(body):
             return json.loads(data)
 
 
-def request_completion(body):
+def request_completion(body, *, remaining=None):
     async def bounded():
         try:
-            return await asyncio.wait_for(_request(body), timeout=TOTAL_SECONDS)
+            budget = TOTAL_SECONDS if remaining is None else min(remaining, TOTAL_SECONDS)
+            if budget <= 0:
+                raise httpx.ReadTimeout("Chat total deadline exceeded")
+            return await asyncio.wait_for(_request(body), timeout=budget)
         except asyncio.TimeoutError as exc:
             raise httpx.ReadTimeout('Model total deadline exceeded') from exc
     return asyncio.run(bounded())
