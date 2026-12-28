@@ -90,7 +90,7 @@
     if(window.MMPlatformAPI.capabilities.auth&&!account&&(window.MMPlatformAPI.capabilities.instance?.kind==='production'||sessionStorage.getItem('mm-explicit-preview')!=='1')&&!location.hash.startsWith('#login/')){route='login';loginRole='student';portal.setLoginRole(loginRole);return;}
     const parts=location.hash.slice(1).split('/');let page=parts[0],id=parts[1]||'';
     if((!page||page==='login')&&!account){route='login';loginRole=['student','mentor','admin'].includes(parts[1])?parts[1]:'student';portal.setLoginRole(loginRole);return;}
-    if(['student','mentor','admin'].includes(page)){space=page;page=parts[1]||portal.homeKey(space);id=parts[2]||'';if(page==='overview')page=portal.homeKey(space);}
+    if(['student','mentor','admin'].includes(page)){space=page;page=parts[1]||portal.homeKey(space);id=parts[2]||'';if(page==='overview'&&space==='admin')page=portal.homeKey(space);}
     else if(account&&(!page||page==='login')){space=account.role;page=portal.homeKey(space);id='';}
     else if(['teacher','monitor','reminders','analytics','mentor-home'].includes(page))space=page==='analytics'&&account?.role==='admin'?'admin':'mentor';
     else if(page.startsWith('admin-')||page==='accounts')space='admin';
@@ -108,6 +108,8 @@
     route=allowed.has(page)?page:portal.homeKey(space);
     try{routeId=decodeURIComponent(id);}catch{routeId='';}
     state.settings.role=space==='mentor'?'教师视图':space==='admin'?'管理视图':'学生视图';
+    // Keep the landing screen separate from a learning session until the first send.
+    if(route===portal.homeKey(space)&&space!=='admin')chatId='';
     if(route==='tutor'){
       chatId=window.MMEmailDomain.resumeConversation(state.conversations,routeId,state.lastConversationId);
       if(routeId!=='new'){
@@ -129,14 +131,72 @@
     objectURLs.forEach(URL.revokeObjectURL);objectURLs=[];
     if(route==='login'){root.innerHTML='<main id="main" tabindex="-1">'+instanceNotice()+portal.login(loginRole)+'</main>';window.MMAcademicUI?.mount({route,recordId:routeId,space});return;}
     const currentNav=portal.menu(),label=currentNav.find(n=>n[0]===route)?.[1]||nav.find(n=>n[0]===route)?.[1]||'工作空间';
-    root.innerHTML=emailFeature.formalize(portal.qualify(`<div class="layout space-${space}"><div class="mobile-shade" data-action="menu"></div><aside class="sidebar" aria-label="${portal.names[space]}导航"><a class="brand" href="#${space}/${portal.homeKey(space)}"><span class="brand-symbol">∑</span><span><strong>MathModel AI</strong><span class="academic-brand-sub"><span data-ui-label>深圳北理莫斯科大学</span><br><span data-ui-label>数学建模协会</span></span></span></a>${portal.identity()}<nav aria-label="${portal.names[space]}模块导航">${groupedNav(currentNav)}</nav><div class="sidebar-bottom academic-sidebar-bottom"><img src="design/uiux-b-prototype/assets/campus-watercolor-v1.png" alt=""><p data-ui-label>深圳北理莫斯科大学 · 数学建模协会</p>${window.MMPlatformAPI.user?'':`<a class="space-switch-link" href="#login/${space}">${I('back')}<span data-ui-label>返回登录入口</span></a>`}</div></aside><div class="shell"><header class="topbar"><button class="icon-btn menu-toggle" aria-label="展开或收起导航" data-action="menu">${I('menu')}</button><div class="breadcrumb"><span>${portal.names[space]}</span><span>/</span><strong>${label}</strong></div><div class="top-actions">${accountMenu()}</div></header>${instanceNotice()}<main class="main" id="main" tabindex="-1">${view()}${footer()}</main></div></div>`));
+    root.innerHTML=emailFeature.formalize(portal.qualify(`<div class="layout space-${space}${space==='admin'?'':' desk-layout'}"><div class="mobile-shade" data-action="menu"></div>${space==='admin'?standardSidebar(currentNav):deskSidebar(currentNav)}<div class="shell"><header class="topbar"><button class="icon-btn menu-toggle" aria-label="展开或收起导航" data-action="menu">${I('menu')}</button><div class="breadcrumb"><span>${portal.names[space]}</span><span>/</span><strong>${label}</strong></div><div class="top-actions">${accountMenu()}</div></header>${instanceNotice()}<main class="main" id="main" tabindex="-1">${view()}${footer()}</main></div></div>`));
     window.MMAcademicUI?.mount({route,recordId:routeId,space});
+    if($('.desk-box'))bindChatDesk();
     hydrate();
+  }
+  function standardSidebar(currentNav){
+    return `<aside class="sidebar" aria-label="${portal.names[space]}导航"><a class="brand" href="#${space}/${portal.homeKey(space)}"><span class="brand-symbol">∑</span><span><strong>MathModel AI</strong><span class="academic-brand-sub"><span data-ui-label>深圳北理莫斯科大学</span><br><span data-ui-label>数学建模协会</span></span></span></a>${portal.identity()}<nav aria-label="${portal.names[space]}模块导航">${groupedNav(currentNav)}</nav><div class="sidebar-bottom academic-sidebar-bottom"><img src="design/uiux-b-prototype/assets/campus-watercolor-v1.png" alt=""><p data-ui-label>深圳北理莫斯科大学 · 数学建模协会</p>${window.MMPlatformAPI.user?'':`<a class="space-switch-link" href="#login/${space}">${I('back')}<span data-ui-label>返回登录入口</span></a>`}</div></aside>`;
+  }
+  function recentConversations(){
+    const last=c=>Date.parse(c.messages?.at(-1)?.at||c.createdAt)||0;
+    return [...state.conversations].sort((a,b)=>last(b)-last(a));
+  }
+  function deskSidebar(items){
+    // Keep the portal menu as the sole source of allowed destinations and captions.
+    const student=space==='student';
+    const main=[portal.homeKey(space),'overview',student?'workspace':'teacher','training','submissions'];
+    const shortcuts=student?['notifications','chat','knowledge']:['chat','knowledge'];
+    const navLabel=student?'学生端导航':'教师端导航';
+    const byKey=new Map(items.map(item=>[item[0],item]));
+    const links=keys=>keys.filter(key=>byKey.has(key)).map(key=>navItem(...byKey.get(key))).join('');
+    const other=items.filter(([key])=>!main.includes(key)&&!shortcuts.includes(key)&&key!=='account'&&key!=='tutor');
+    const recent=recentConversations().slice(0,4);
+    const moreActive=other.some(([key])=>key===route);
+    const panelIcon='<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>';
+    const dots='<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg>';
+    return `<aside class="sidebar desk-sidebar" id="desk-sidebar" aria-label="${navLabel}" data-ui-attributes>
+      <div class="desk-brand">
+        <a class="brand" href="#${space}/${portal.homeKey(space)}"><span class="brand-symbol"></span><strong>MathModel AI</strong></a>
+        <button class="desk-fold" type="button" aria-label="收起侧栏" title="收起侧栏" data-ui-attributes>${panelIcon}</button>
+      </div>
+      <nav aria-label="${navLabel}" data-ui-attributes>
+        <button type="button" class="desk-search" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k">
+          ${I('search')}<span data-ui-label>搜索功能</span><kbd>Ctrl K</kbd>
+        </button>
+        ${links(main)}
+        ${recent.length||window.MMPlatformAPI.user?`<div class="desk-recent">
+          <button type="button" data-action="desk-history"><span data-ui-label>对话记录</span>${I('chevron')}</button>
+          ${recent.map(c=>`<a href="#${space}/tutor/${encodeURIComponent(c.id)}" ${route==='tutor'&&chatId===c.id?'aria-current="page"':''} title="${E(c.title)}">${E(c.title)}</a>`).join('')}
+        </div>`:''}
+        <div class="desk-utilities">
+          ${links(shortcuts)}
+          <button type="button" class="desk-more${moreActive?' active':''}" popovertarget="desk-more">
+            ${dots}<span data-ui-label>更多</span>${I('chevron')}
+          </button>
+          <div id="desk-more" popover="auto">${groupedNav(other)}</div>
+        </div>
+      </nav>
+      <div class="desk-attribution">
+        <span data-ui-label>深圳北理莫斯科大学</span><span data-ui-label>数学建模协会</span>
+        ${window.MMPlatformAPI.user?'':'<a href="#login/${space}" data-ui-label>返回登录入口</a>'}
+      </div>
+    </aside>
+    <dialog class="desk-finder" aria-label="搜索功能" data-ui-attributes>
+      <div class="desk-query">${I('search')}<input type="search" autofocus placeholder="搜索功能" aria-label="搜索功能" data-ui-attributes autocomplete="off">
+        <button type="button" aria-label="关闭" data-ui-attributes>${I('close')}</button>
+      </div>
+      <div class="desk-results">${items.map(([key,name,icon])=>
+        `<a href="#${key}" data-caption="${E(name)}">${I(icon)}<span data-ui-label>${E(name)}</span></a>`).join('')}
+        <p hidden role="status" data-ui-label>未找到匹配的功能</p>
+      </div>
+    </dialog>`;
   }
   function groupedNav(items){let previous='';return items.map(([key,name,icon,group])=>{const heading=group!==previous?`<div class="nav-group" data-ui-label>${E(group)}</div>`:'';previous=group;return heading+navItem(key,name,icon);}).join('');}
   function accountMenu(){const user=window.MMPlatformAPI.user,initial=space==='student'?'学':space==='mentor'?'教':'管';return `<details class="academic-account-menu"><summary class="avatar" aria-label="账号菜单" title="账号菜单" data-ui-attributes>${initial}</summary><div class="academic-account-dropdown"><strong>${E(user?.displayName||'本机预览')}</strong>${user?`<small>${E(user.email)}</small>`:''}<a href="#${space==='admin'?'admin-config':'account'}" data-ui-label>${space==='admin'?'平台配置':'我的账号'}</a>${user?`${act('server-sync','同步数据','clock','small')}${act('server-export-draft','导出当前草稿','download','small')}${act('server-logout','退出账号','back','small')}`:`<a href="#login/${space}" data-ui-label>返回登录入口</a>`}</div></details>`;}
-  function navItem(key,name,icon){return `<a class="nav-item ${key===route?'active':''}" href="#${key}" ${key===route?'aria-current="page"':''}>${I(icon)}<span>${E(name)}</span></a>`;}
-  function view(){const emailView=emailFeature.view();if(emailView!==null)return emailView;const spaceView=portal.view();if(spaceView!==null)return spaceView;switch(route){case'workspace':return workspace();case'knowledge':return knowledge();case'tutor':return tutor();case'papers':return papers()+emailFeature.paperSection();case'writing':return extra.writing();case'integrity':return extra.integrity();case'training':return training();case'competition':return competition();case'progress':return progress();case'teacher':return teacher();case'settings':return settings();default:return home();}}
+  function navItem(key,name,icon){const active=key===route||(key===portal.homeKey(space)&&route==='tutor'&&!chatId);return `<a class="nav-item ${active?'active':''}" href="#${key}" ${active?'aria-current="page"':''}>${I(icon)}<span>${E(name)}</span></a>`;}
+  function view(){const emailView=emailFeature.view();if(emailView!==null)return emailView;const spaceView=portal.view();if(spaceView!==null)return spaceView;switch(route){case'workspace':return workspace();case'knowledge':return knowledge();case'home':case'mentor-home':case'tutor':return chatDesk();case'overview':return home();case'papers':return papers()+emailFeature.paperSection();case'writing':return extra.writing();case'integrity':return extra.integrity();case'training':return training();case'competition':return competition();case'progress':return progress();case'teacher':return teacher();case'settings':return settings();default:return home();}}
   function stat(label,value,unit,icon,note){return `<div class="stat"><div class="stat-top"><span>${label}</span><span class="stat-icon">${I(icon)}</span></div><div class="stat-value">${value}<small>${unit}</small></div><div class="stat-note">${note}</div></div>`;}
   function heroArt(){let lines='';for(let i=0;i<15;i++){const y=55+i*9;lines+=`<path d="M40 ${y+75} Q150 ${y-75} 240 ${y+22} T440 ${y-45}"/><path d="M${80+i*17} 30 Q${10+i*18} 155 ${95+i*21} 285"/>`;}return `<div class="hero-art" aria-hidden="true"><svg viewBox="0 0 450 285" preserveAspectRatio="xMidYMid slice"><defs><pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".7" fill="#639b94" opacity=".4"/></pattern><linearGradient id="mesh" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#9ad0b5" stop-opacity=".2"/><stop offset="1" stop-color="#ace1c8" stop-opacity=".7"/></linearGradient></defs><rect width="450" height="285" fill="url(#dots)"/><g stroke="url(#mesh)" stroke-width=".7" fill="none">${lines}</g><g fill="#bcdfc9"><circle cx="206" cy="116" r="3"/><circle cx="318" cy="163" r="2.5"/><circle cx="151" cy="173" r="2"/></g><path d="M60 225h310 M94 250V37" stroke="#87b6ad" stroke-width=".7" opacity=".4"/></svg></div>`;}
   function home(){
@@ -174,9 +234,6 @@
     if(!M.modes.includes(mode))return;
     if(chatBusy){toast('正在等待模型回复，请稍后切换模式。');return;}
     chatMode=mode;
-    const select=$('#chat-mode');if(select)select.value=mode;
-    document.querySelectorAll('.mode-card[data-mode]').forEach(card=>{const selected=card.dataset.mode===mode;card.classList.toggle('active',selected);card.setAttribute('aria-pressed',String(selected));});
-    const description=$('#chat-mode-description');if(description)description.textContent='当前模式：'+mode+' · '+tutorModeNotes[mode].summary;
     const question=$('#question');
     if(question){
       // Replace only an empty box or the exact template inserted by a prior selection.
@@ -189,7 +246,118 @@
       if(focusQuestion)question.focus();
     }
   }
-  function tutor(){const conv=state.conversations.find(c=>c.id===chatId);return `${pageHead('AI MODELING TUTOR','AI 建模导师','用对话梳理问题，用知识支撑推理，让思考有迹可循。','')}<div class="chat-layout"><aside class="chat-history">${act('new-chat','开始新对话','plus','small',chatBusy?'disabled':'')}${trashButton()}<div class="eyebrow" style="margin:12px 6px">对话记录</div>${state.conversations.map(c=>`<button class="history-item ${c.id===chatId?'active':''}" data-chat="${c.id}" ${chatBusy?'disabled':''}>${E(c.title)}</button>`).join('')||'<p class="field-note" style="padding:6px">暂无对话，发送问题后保存。</p>'}</aside><section class="chat-panel"><div class="chat-toolbar">${recordButton('conversations',conv)}<select class="mode-select" id="chat-mode" aria-label="导师指导模式" aria-describedby="chat-mode-description" ${chatBusy?'disabled':''}>${M.modes.map(m=>`<option ${chatMode===m?'selected':''}>${m}</option>`).join('')}</select>${badge(configured()?'平台模型已开通 · 调用时验证':'未接入 AI · 可保存问题与检索资料',configured()?'green':'amber')}</div><p class="chat-mode-description" id="chat-mode-description" role="status">当前模式：${E(chatMode)} · ${E(tutorModeNotes[chatMode].summary)}</p><div class="chat-body" id="chat-body">${conv?.messages.length?conv.messages.map(message).join(''):`<div class="chat-empty"><div class="brand-symbol">∑</div><h2>今天，想探索什么建模问题？</h2><p>从一个概念、一个问题，或一段尚未清晰的思路开始。</p><div class="mode-cards">${[['基础解释','理解概念、公式与算法原理'],['方法探索','梳理问题与方法的适用条件'],['分步指导','沿建模阶段逐步推进思考'],['深度研究','讨论模型改进与研究局限']].map(([a,b])=>`<button type="button" class="mode-card ${chatMode===a?'active':''}" data-mode="${a}" aria-pressed="${chatMode===a}" ${chatBusy?'disabled':''}><strong>${a} ${I('arrow')}</strong>${b}</button>`).join('')}</div><p style="font-size:10px">选择卡片会填入对应的提问模板，补充【请填写】内容后再发送；已编辑的提问会保留。四种模式使用同一平台模型；深度研究目前提供研究思路讨论。</p></div>`}</div><form id="chat-form" class="composer"><div class="composer-box"><label class="skip-link" for="question">描述数学建模问题</label><textarea id="question" name="question" placeholder="描述你的问题、已知条件与当前思路…" required maxlength="12000" ${chatBusy?'disabled':''}></textarea><div class="composer-actions"><small>${state.resources.filter(r=>r.kind==='knowledge'&&r.text&&r.scope!=='教师私有').length} 份可用于本地检索的文本资料</small><div class="actions"><button type="submit" class="btn small" name="intent" value="local" ${chatBusy?'disabled':''}>${I('book')}保存问题并查资料</button><button type="submit" class="btn primary small" name="intent" value="ai" ${!configured()||chatBusy?'disabled':''}>${I('spark')}${chatBusy?'正在等待 AI 回复…':'发送给 AI'}</button></div></div></div><div class="composer-foot">${configured()?'Enter 发送给 AI':'Enter 保存问题并查资料'} · Shift+Enter 换行。查资料按关键词返回已有原文片段，不调用模型。发送给 AI 会提交本次问题、对话历史及命中片段，由模型生成回复。</div></form></section></div>`;}
+  // Shared conversation controls, with separate role shortcuts and in-memory drafts.
+  const deskDrafts=new Map();
+  let deskIntent='';
+  const deskDraftKey=()=>[M.storageBinding(),space,chatId||'new'].join(':');
+  function chatDesk(){
+    const conv=state.conversations.find(c=>c.id===chatId);
+    const draft=deskDrafts.get(deskDraftKey());
+    const local=!configured()||deskIntent==='local';
+    const target=local?'知识库检索':'AI 对话';
+    const hint=local?'保存问题并检索知识库，不调用 AI。':'问题、对话历史及匹配的资料片段将发送给 AI。';
+    const student=space==='student';
+    const quick=student
+      ?[['competition','模拟竞赛','trophy'],['papers','论文实验室','file'],['writing','写作工作室','edit'],['execution','代码运行','play']]
+      :[['papers','论文评阅','file'],['monitor','学习监督','eye'],['reminders','邮箱提醒','message'],['analytics','成绩对照','chart']];
+    const create=student?['new-project','新建项目','plus']:['new-task','发布任务','target'];
+    const shortcuts=`<button type="button" data-action="${create[0]}">${I(create[2])}<span data-ui-label>${create[1]}</span></button>`+quick.map(([key,name,icon])=>`<a href="#${key}">${I(icon)}<span data-ui-label>${name}</span></a>`).join('');
+    const modeCaptions=['解释概念、符号与公式','比较建模方法与适用条件','梳理下一步行动和检查点','讨论模型局限与验证设计'];
+    const modeMenu=M.modes.map((m,i)=>`<button type="button" data-desk-mode="${E(m)}" aria-pressed="${m===chatMode}">
+      <span><strong data-ui-label>${E(m)}</strong><small data-ui-label>${modeCaptions[i]}</small></span>${I('check')}</button>`).join('');
+    const toolLinks=[['knowledge','知识中心','book'],['retrieval','引用检索','search'],['documents','解析与公式','file']];
+    if(!student)toolLinks.push(['execution','代码运行','play']);
+    return `<section class="chat-desk${conv?' has-messages':''}">
+      <div class="desk-thread-head">
+        ${conv?`<h1>${E(conv.title)}</h1>${recordButton('conversations',conv)}`:''}
+      </div>
+      <div id="chat-body" class="desk-transcript" aria-live="polite">
+        ${conv?conv.messages.map(message).join('')+(chatBusy?'<p role="status" data-ui-label>正在等待 AI 回复…</p>':''):''}
+      </div>
+      <div class="desk-compose">
+        ${conv?'':`<div class="desk-greeting">
+          <img src="design/uiux-b-prototype/assets/campus-watercolor-v1.png" alt="">
+          <h1 data-ui-label>${student?'今天想解决什么建模问题？':'今天想从哪里开始？'}</h1>
+        </div>
+        <div class="desk-shortcuts">
+          ${shortcuts}
+        </div>`}
+        <form id="chat-form" class="desk-box">
+          <textarea id="question" name="question" rows="${conv?2:3}" placeholder="输入建模问题，或粘贴想讨论的论文片段…" aria-label="输入建模问题" data-ui-attributes required maxlength="12000" ${chatBusy?'disabled':''}>${E(draft?.text||'')}</textarea>
+          <div class="desk-toolbar">
+            <details class="desk-tools">
+              <summary aria-label="更多工具" data-ui-attributes>${I('plus')}</summary>
+              <div class="desk-options">
+                ${conv?shortcuts:''}
+                <button type="button" data-action="import-paper">${I('upload')}<span data-ui-label>上传论文</span></button>
+                ${toolLinks.map(([key,label,icon])=>`<a href="#${key}">${I(icon)}<span data-ui-label>${label}</span></a>`).join('')}
+              </div>
+            </details>
+            <details class="desk-modes">
+              <summary>${I('layers')}<span data-ui-label>${E(chatMode)}</span>${I('chevron')}</summary>
+              <div class="desk-options">${modeMenu}</div>
+            </details>
+            <details class="desk-target">
+              <summary>${I(local?'book':'spark')}<span data-ui-label>${target}</span>${I('chevron')}</summary>
+              <div class="desk-options">
+                <button type="button" data-target="ai" aria-pressed="${!local}" ${configured()?'':'disabled'}>${I('spark')}<span data-ui-label>${configured()?'AI 对话':'AI 未开通'}</span>${I('check')}</button>
+                <button type="button" data-target="local" aria-pressed="${local}">${I('book')}<span data-ui-label>知识库检索</span>${I('check')}</button>
+              </div>
+            </details>
+            <button class="desk-send" type="submit" name="intent" value="${local?'local':'ai'}" aria-label="发送" title="发送" data-ui-attributes ${chatBusy||!draft?.text.trim()?'disabled':''}>${I('arrow')}</button>
+          </div>
+        </form>
+        <div class="desk-hint" data-ui-label>${hint}</div>
+      </div>
+    </section>`;
+  }
+
+  function bindChatDesk(){
+    const box=$('.desk-box');
+    if(!box)return;
+    const question=box.querySelector('textarea'),key=deskDraftKey();
+    const draft=deskDrafts.get(key);
+    if(draft?.template)question.dataset.tutorTemplate=draft.template;
+    function update(){
+      const text=question.value;
+      if(text)deskDrafts.set(key,{text,template:question.dataset.tutorTemplate});
+      else deskDrafts.delete(key);
+      box.querySelector('.desk-send').disabled=chatBusy||!text.trim();
+      question.style.height='auto';
+      question.style.height=question.scrollHeight+'px';
+    }
+    question.addEventListener('input',update);
+    update();
+    const body=$('#chat-body');
+    body.scrollTop=body.scrollHeight;
+    const tools=box.querySelector('.desk-toolbar');
+    tools.inert=chatBusy;
+    tools.addEventListener('click',e=>{
+      const choice=e.target.closest('button,a');
+      if(!choice||!choice.closest('details'))return;
+      choice.closest('details').open=false;
+      if(choice.dataset.deskMode){
+        setTutorMode(choice.dataset.deskMode,true);
+        const caption=document.createElement('span');caption.setAttribute('data-ui-label','');
+        caption.textContent=chatMode;
+        tools.querySelector('.desk-modes summary span').replaceWith(caption);
+        tools.querySelectorAll('[data-desk-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b===choice)));
+        update();
+      }
+      if(choice.dataset.target){
+        deskIntent=choice.dataset.target;
+        render();$('#question').focus();
+      }
+    });
+  }
+  document.addEventListener('click',e=>{
+    document.querySelectorAll('.desk-toolbar details[open]').forEach(menu=>{if(!menu.contains(e.target))menu.open=false;});
+  });
+  document.addEventListener('keydown',e=>{
+    if(e.key!=='Escape'||e.isComposing)return;
+    const menu=$('.desk-toolbar details[open]');
+    if(menu){menu.open=false;menu.querySelector('summary').focus();e.preventDefault();}
+  });
   function message(m){return `<article class="message ${m.role}"><span class="message-icon">${m.role==='user'?'我':'∑'}</span><div class="message-content"><strong>${m.role==='user'?'我的问题':m.origin==='model'?'模型返回 · 尚待人工核验':'本地检索记录'}</strong>${m.role==='assistant'&&m.origin==='model'?'<div class="rich-message">'+window.MMRichText.markdown(m.content)+'</div>':'<pre>'+E(m.content)+'</pre>'}${m.sources?.length?`<div class="source-box"><small>本次实际检索到的资料</small>${m.sources.map(s=>`<button data-action="view-resource" data-id="${E(s.id)}">${I('book')} ${E(s.name)}</button>`).join('')}</div>`:''}</div></article>`;}
   function paperIndex(){return `${pageHead('PAPER LAB',space==='mentor'?'论文评阅':'论文实验室','阅读原文、记录依据，保留真实论文与批注。',act('new-writing','撰写论文','edit','primary')+act('import-paper','上传论文','upload')+trashButton())}${state.papers.length?`<div class="card-grid">${state.papers.map(p=>`<article class="project-card">${badge('论文原件')}<h3>${E(p.title)}</h3><p>${E(resourceById(p.fileId)?.name||'原件暂不可用')}</p><div class="card-meta"><span>${M.date(p.createdAt)}</span><span>${p.annotations.length} 条批注</span></div><div class="actions"><a class="btn primary small" href="#papers/${E(p.id)}">阅读与批注</a>${act('export-paper','导出评阅记录','download','small',`data-id="${E(p.id)}"`)}${recordButton('papers',p)}</div></article>`).join('')}</div>`:`<section class="panel">${empty('file','还没有论文','上传原件后，可阅读、批注及填写真实评阅。',act('import-paper','上传第一份论文','upload','primary'))}</section>`}`;}
   function papers(){if(!routeId)return paperIndex();const p=paperById(routeId)||state.papers[0],r=p?resourceById(p.fileId):null;return `${pageHead('PAPER LAB',space==='mentor'?'论文评阅':'论文实验室','在原文与反馈之间，找到下一次改进的方向。','<a class="btn" href="#papers">返回论文列表</a>'+act('import-paper','上传论文','upload','primary')+trashButton()+`<a class="btn" href="#writing">${I('edit')}中英写作与批注</a>`)}<div class="lab-layout"><aside class="lab-list"><h3>论文档案 <span style="float:right">${state.papers.length}</span></h3>${state.papers.map(x=>`<button class="paper-item ${x.id===p?.id?'active':''}" data-paper="${x.id}">${E(x.title)}<small>${M.date(x.createdAt)} · ${x.annotations.length} 条批注</small></button>`).join('')||empty('file','暂无论文','上传后可在此切换。')}</aside><section class="paper-preview"><div class="preview-head"><h3>${r?E(r.name):'论文原文'}</h3>${r?act('download-resource','下载','download','small',`data-id="${r.id}"`):badge('等待上传')}</div>${r?(r.name.toLowerCase().endsWith('.pdf')?`<iframe class="document-preview" id="paper-pdf" title="论文 PDF 原文预览"></iframe>`:r.text?`<pre class="document-preview document-text">${E(r.text)}</pre>`:empty('file','原文件已保存','此格式暂不支持浏览器内预览，可使用上方的下载按钮查看原件，或补充可读文本。')):empty('upload','将思考写成论文，让反馈回到原文','支持 PDF、Word、LaTeX 与文本文件。上传后可管理原件与评阅记录。',act('import-paper','上传第一份论文','upload','primary'))}${p?`<div class="actions" style="margin-top:15px">${recordButton('papers',p)}${canEditResource(r)?act('paper-text','补充原文文本','edit','small',`data-id="${p.id}"`):''}${act('paper-compare','参考论文对照','layers','small',`data-id="${p.id}"`)}${act('export-paper','导出评阅记录','download','small',`data-id="${p.id}"`)}</div>`:''}</section><aside class="lab-review"><div class="tabs"><button class="tab ${labTab==='review'?'active':''}" data-labtab="review">七维评价</button><button class="tab ${labTab==='checks'?'active':''}" data-labtab="checks">规范检查</button><button class="tab ${labTab==='notes'?'active':''}" data-labtab="notes">人工批注</button></div>${labTab==='review'?`<h3>结构化评价维度</h3><p class="field-note">权重来自方案初稿，可在设置中调整。尚未人工评价时不生成分数。</p>${M.dimensions.map((d,i)=>`<div class="dimension-row"><span>${d}<small>${state.settings.weights[i]}%</small></span><strong>${p?.scores[i]!==null&&p?.scores[i]!==undefined?E(p.scores[i])+' / 100':'—'}</strong></div>`).join('')}<div class="lab-callout">${p?.scores.every(s=>s!==null)?`人工加权结果：${weighted(p)} / 100。仅用于当前规则下的训练反馈。`:'暂无完整人工评价结果。AI 评阅在下方单独发起；公式展示不代表数学正确性验证。'}</div>${act('score-paper','填写人工评价','edit','small',`data-id="${p?.id||''}" ${!p?'disabled':''}`)}`:labTab==='checks'?`<h3>本地文本检查</h3><p class="field-note">检测章节关键词；LaTeX 另检查引用标签与环境配对。不能据此判断论文质量或比赛合规性。</p>${act('check-paper','运行文本检查','check','small',`data-id="${p?.id||''}" ${!p?'disabled':''}`)}${p?.findings.length?p.findings.map(f=>`<div class="find-row ${f.level}">${I(f.level==='pass'?'check':'info')}<div>${E(f.title)}${f.line?` · 第 ${f.line} 行`:''}<p>${E(f.detail)}</p></div></div>`).join(''):empty('check','尚未进行检查','PDF 与 Word 请先补充原文文本。此处不会自动编造检查结果。')}`:`<div class="section-head"><h3>有位置、有依据的反馈</h3>${act('annotate-paper','添加','plus','small',`data-id="${p?.id||''}" ${!p?'disabled':''}`)}</div>${p?.annotations.length?p.annotations.map(a=>`<article class="annotation"><strong>${E(a.location)}</strong><p>${E(a.problem)}</p><p><span class="muted">建议：</span>${E(a.suggestion)}</p>${a.evidence?`<p><span class="muted">依据：</span>${E(a.evidence)}</p>`:''}<small>人工记录 · ${M.fullDate(a.at)}</small></article>`).join(''):empty('message','暂无批注','记录问题位置、证据和修改建议，让每一次评阅都可以追溯。')}`}</aside></div>`;}
@@ -306,6 +474,8 @@
   async function sendChat(form,intent){if(chatBusy)return;const submittedHash=location.hash,question=String(form.get('question')||'').trim();if(!question)throw new Error('请先描述你的问题。');if(intent==='ai'&&!configured())throw new Error('平台 AI 服务尚未开通，请联系管理员。');
     if(intent==='ai'&&state.competitions.some(c=>c.status==='active'&&c.aiPolicy==='关闭 AI'))throw new Error('当前模拟竞赛已关闭 AI 调用。你仍可保存问题并检索本地资料。');
     if(intent==='ai'&&state.competitions.some(c=>c.status==='active'&&c.aiPolicy==='仅基础知识查询')&&chatMode!=='基础解释')throw new Error('当前模拟竞赛仅允许基础解释模式。');
+    deskDrafts.delete(deskDraftKey());
+    if(route===portal.homeKey(space)){route='tutor';routeId='new';void emailFeature.capture(true);}
     let conv=state.conversations.find(c=>c.id===chatId);if(!conv){conv={id:M.uid(),title:question.slice(0,28),createdAt:M.now(),messages:[]};state.conversations.unshift(conv);chatId=conv.id;}
     conv.messages.push({role:'user',content:question,at:M.now(),mode:chatMode});const sources=M.retrieve(state.resources,question);
     if(intent==='ai'){
@@ -336,7 +506,11 @@
     case'save-stage':await saveStage();break;
     case'clear-project-compile-inputs':{const p=state.projects.find(p=>p.id===routeId);if(!canEditResource(p))throw new Error('只能修改自己的项目。');p.compileInputIds=[];if(await saveStage())render();}break;
     case'export-project':await saveQueue;exportProject(state.projects.find(p=>p.id===id));break;
-    case'new-chat':if(chatBusy){toast('正在等待模型回复，请稍后开始新对话。');break;}chatId='';go('tutor','new');toast('新对话已准备，输入问题并发送后会保存到对话记录。');break;
+    case'desk-history':{
+      const rows=recentConversations().map(c=>`<a data-close href="#${space}/tutor/${encodeURIComponent(c.id)}">${I('message')}<span>${E(c.title)}</span><small>${M.date(c.messages?.at(-1)?.at||c.createdAt)}</small></a>`).join('');
+      showDialog('<span data-ui-label>对话记录</span>',`<div class="desk-history-list">${rows||'<p data-ui-label>暂无对话记录</p>'}</div>${trashButton()}`);
+      break;
+    }
     case'new-task':taskDialog();break;
     case'view-task':taskDetail(id);break;
     case'start-task':{
@@ -388,7 +562,11 @@
     case'paper-text-form':{const p=paperById(id);if(!canEditResource(resourceById(p.fileId)))throw new Error('无权修改这份论文的原文。');resourceById(p.fileId).text=String(f.get('text')||'');p.findings=[];delete p.checkedAt;if(await persist('原文文本已保存，旧检查已清除')){modal.close();render();}break;}
     case'score-form':{const p=paperById(id);p.scores=M.dimensions.map((_,i)=>{const v=String(f.get('s'+i)||'');if(!v.trim())return null;const n=Number(v);if(!Number.isFinite(n)||n<0||n>100)throw new Error('人工分数应在 0 到 100 之间。');return n;});p.scoredAt=M.now();event('保存人工论文评价：'+p.title);if(await persist('人工评价已保存')){modal.close();render();}break;}
     case'annotation-form':{const p=paperById(id),location=String(f.get('location')||'').trim(),problem=String(f.get('problem')||'').trim(),suggestion=String(f.get('suggestion')||'').trim(),evidence=String(f.get('evidence')||'').trim();if(!location||location.length>240||!problem||!suggestion||[problem,suggestion,evidence].some(v=>v.length>200000))throw new Error('请填写问题位置（最多240字）、问题和建议，正文各最多200000字。');let note=p.annotations.find(n=>n.id===dialogContext.createdId);if(!note){note={id:M.uid(),at:M.now()};dialogContext.createdId=note.id;p.annotations.push(note);event('添加论文人工批注：'+p.title);}Object.assign(note,{location,problem,suggestion,evidence});if(await persist('人工批注已保存')){modal.close();labTab='notes';render();}break;}
-    case'chat-form':await sendChat(f,submitter?.value||'local');break;
+    case'chat-form':
+      if(form.inert)return;
+      form.inert=true;
+      try{await sendChat(f,submitter?.value||'local');}finally{form.inert=false;}
+      break;
     case'ai-settings':{const cfg=validConfig(f);if((cfg.endpoint&&!cfg.model)||(!cfg.endpoint&&cfg.model))throw new Error('请同时填写服务基础地址与模型名称，或同时留空。');Object.assign(state.settings,cfg);sessionKey=String(f.get('key')||'').trim();if(await persist('服务配置已保存，密钥仅保留在当前页面内存'))render();break;}
     case'weights-form':{const w=M.dimensions.map((_,i)=>Number(f.get('w'+i)));if(w.some(n=>!Number.isFinite(n)||n<0||n>100)||w.reduce((a,b)=>a+b,0)!==100)throw new Error('各维度应在 0–100 之间，且权重合计应为 100%。');state.settings.weights=w;await persist('评价权重已保存');render();break;}
     case'restore-form':{const file=f.get('file');if(!file?.size)throw new Error('请选择有效备份文件。');let b;try{b=JSON.parse(await file.text());}catch{throw new Error('无法读取 JSON，请确认是完整备份文件，且浏览器有足够可用内存。');}M.validateBackup(b);await saveQueue;state=await M.restore(b);await emailFeature.resetJournal();sessionKey='';chatId='';modal.close();toast('完整备份已恢复');if(route==='home')render();else go('home');break;}
@@ -401,8 +579,6 @@
     const stage=e.target.closest('[data-stage]');if(stage){if(!await saveStage(true))return;stageIndex=Number(stage.dataset.stage);render();return;}
     const paper=e.target.closest('[data-paper]');if(paper){go('papers',paper.dataset.paper);return;}
     const tab=e.target.closest('[data-labtab]');if(tab){labTab=tab.dataset.labtab;render();return;}
-    const mode=e.target.closest('[data-mode]');if(mode){setTutorMode(mode.dataset.mode,true);return;}
-    const chat=e.target.closest('[data-chat]');if(chat){if(chatBusy){toast('正在等待模型回复，请稍后切换对话。');return;}chatId=chat.dataset.chat;go('tutor',chatId);}
   }catch(err){toast(err.message,true);}});
   document.addEventListener('keydown',e=>{
     // Let the input method finish selecting a word before treating Enter as send.
@@ -415,8 +591,7 @@
     e.preventDefault();
     if(e.repeat||input.disabled||input.readOnly||form.inert)return;
     if(tutor&&(chatBusy||!input.value.trim()))return;
-    const selector=tutor?'button[type="submit"][value="'+(configured()?'ai':'local')+'"]':'button[type="submit"]';
-    const button=form.querySelector(selector);
+    const button=form.querySelector('button[type="submit"]');
     if(button&&!button.disabled)form.requestSubmit(button);
   });
   document.addEventListener('submit',async e=>{e.preventDefault();const button=e.submitter,inModal=modal.contains(e.target),wasInert=e.target.inert;if(button)button.disabled=true;if(inModal){modalDirty=true;modalSubmits++;e.target.inert=true;}try{if(['server-profile-form','server-teacher-profile-form','server-role-form','server-state-form','server-invite-form'].includes(e.target.id))await leaveSafely(()=>submit(e.target,button),true);else await submit(e.target,button);}catch(err){toast(err.message||'操作失败，请重试。',true);}finally{if(inModal)modalSubmits--;e.target.inert=wasInert;if(button?.isConnected)button.disabled=false;}});
@@ -429,7 +604,6 @@
 
     if(route==='workspace'&&['stage-paper-format','writing-compile-inputs'].includes(e.target.id)){const p=state.projects.find(p=>p.id===routeId);if(stageIndex!==5||!canEditResource(p))throw new Error('只能修改自己的论文阶段。');if(e.target.id==='stage-paper-format'){if(!['latex','markdown','text'].includes(e.target.value))throw new Error('格式无效。');p.stages[5].format=e.target.value;if(await saveStage(true))render();}else{const ids=[...e.target.selectedOptions].map(o=>o.value);if(ids.length>5)throw new Error('编译附件最多5份。');p.compileInputIds=ids;await saveStage(true);}}
     if(e.target.id==='stage-done'){const p=state.projects.find(p=>p.id===routeId);p.stages[stageIndex].done=e.target.checked;p.updatedAt=M.now();await saveStage(true);render();}
-    if(e.target.id==='chat-mode')setTutorMode(e.target.value);
     if(e.target.id==='compare-select'){const r=resourceById(e.target.value);$('#compare-name').textContent=r?.name||'参考资料原文';$('#compare-content').textContent=r?(r.text||'该资料尚无可读取文本，请在知识库补充文本或下载原件查看。'):'等待选择参考资料。';}
   }catch(err){toast(err.message,true);}});
   document.addEventListener('dragover',e=>{const zone=e.target.closest('#drop-zone');if(zone){e.preventDefault();zone.classList.add('dragging');}});

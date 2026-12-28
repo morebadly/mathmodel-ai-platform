@@ -6,7 +6,189 @@
 :root[data-mm-ui] .nav-item {padding:9px 11px;font-size:13px;min-height:35px}
 :root[data-mm-ui] .nav-group {margin-top:13px}
 :root[data-mm-ui] .academic-sidebar-bottom img {height:62px}
+
+/* Shared student and teacher workspace. Administration retains the original layout. */
+.desk-layout {
+  --desk-width:224px;
+  --desk-rule:color-mix(in srgb,var(--line) 64%,transparent);
+  --desk-text:color-mix(in srgb,var(--ink) 77%,var(--muted));
+}
+:root[data-mm-ui] .desk-sidebar {
+  width:var(--desk-width);padding:15px 12px 16px;background:color-mix(in srgb,var(--white) 57%,var(--bg));
+  border-color:var(--desk-rule);overscroll-behavior:contain;scrollbar-width:thin
+}
+.desk-brand {display:flex;align-items:center;justify-content:space-between;margin:0 0 17px;padding:0 2px}
+:root[data-mm-ui] .desk-brand .brand {flex-direction:row;margin:0;gap:7px}
+:root[data-mm-ui] .desk-brand .brand-symbol {width:35px;height:35px;padding:0;background:none}
+:root[data-mm-ui] .desk-brand .brand strong {font-size:17px;letter-spacing:-.4px}
+.desk-fold,.desk-query button {display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:7px;color:var(--muted);background:none;padding:0}
+.desk-sidebar .icon,.desk-query button .icon {width:17px;height:17px}
+.desk-sidebar nav {display:flex;flex:1 0 auto;flex-direction:column;gap:2px}
+:root[data-mm-ui] .desk-sidebar :is(.nav-item,.desk-search,.desk-more),.desk-results a {
+  display:flex;align-items:center;gap:11px;padding:9px 12px;margin:0;min-height:39px;border:0;
+  width:100%;border-radius:8px;color:var(--desk-text);font:inherit;font-size:14px;line-height:1.45;
+  text-align:left;background:none;box-shadow:none;overflow-wrap:anywhere
+}
+:root[data-mm-ui] .desk-sidebar .desk-search {color:var(--muted);margin-bottom:8px}
+.desk-search kbd {margin-left:auto;font-family:inherit;font-size:11px;white-space:nowrap;color:var(--muted)}
+.desk-brand .academic-logo {border-radius:8px}
+.desk-layout [data-academic-page="grades"] .panel>p {overflow-wrap:anywhere}
+.desk-more .icon:last-child {margin-left:auto;color:var(--muted);width:14px}
+:root[data-mm-ui] .desk-sidebar :is(.nav-item,button):hover,.desk-results a:hover,.desk-results a:focus,.desk-query button:hover,
+.desk-finder:has(input:focus) .desk-results a:nth-child(1 of :not([hidden])) {background:var(--academic-soft);color:var(--ink)}
+:root[data-mm-ui] .desk-sidebar :is(.nav-item,.desk-more).active {
+  background:color-mix(in srgb,var(--academic-accent) 7%,var(--white));color:var(--academic-accent);font-weight:600;box-shadow:none
+}
+.desk-utilities {margin-top:auto;display:grid;gap:2px;padding-top:24px}
+.desk-utilities::before {content:"";height:1px;background:var(--desk-rule);margin:0 10px 9px}
+.desk-attribution {font-size:11px;color:var(--muted);line-height:1.65;margin:14px 11px 0;display:grid;gap:1px;overflow-wrap:anywhere}
+.desk-attribution a {padding-top:5px;color:var(--ink)}
+#desk-more {
+  position:fixed;inset:auto auto 72px calc(var(--desk-width) - 10px);margin:0;width:234px;max-height:calc(100dvh - 92px);
+  padding:7px;overflow-y:auto;border:1px solid var(--desk-rule);border-radius:13px;
+  background:var(--white);color:var(--ink);box-shadow:0 8px 36px #1720331a,0 2px 6px #1720330a
+}
+#desk-more .nav-group {font-size:11px;letter-spacing:.4px;margin:10px 12px 5px}
+#desk-more .nav-group:not(:first-child) {padding-top:13px;border-top:1px solid var(--desk-rule)}
+:root[data-mm-ui] .desk-finder {width:min(520px,calc(100vw - 28px));margin:18dvh auto auto;border-radius:16px;border-color:var(--desk-rule)}
+.desk-query input::-webkit-search-cancel-button {display:none}
+.desk-finder::backdrop {background:#10182930;backdrop-filter:blur(2px)}
+.desk-query {display:flex;align-items:center;gap:12px;padding:12px 14px 12px 20px;color:var(--muted);border-bottom:1px solid var(--desk-rule)}
+:root[data-mm-ui] .desk-query input[type="search"] {padding:6px 0;min-width:0;flex:1;font-size:16px;outline:none;border:0}
+.desk-results {max-height:min(365px,58dvh);overflow-y:auto;overscroll-behavior:contain;padding:7px;scrollbar-width:thin}
+.desk-results p {color:var(--muted);font-size:14px;text-align:center;margin:25px auto}
+.desk-results .icon {width:17px;height:17px}
+.desk-results a:focus-visible {outline-offset:-3px}
+.desk-layout .breadcrumb {margin-right:auto;white-space:normal}
+.desk-recent {margin:16px 0 8px;display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
+.desk-recent>* {background:none;color:var(--muted);padding:8px 12px;font-size:13px;text-align:left;border-radius:7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.desk-recent button {font-size:12px;display:flex;align-items:center;justify-content:space-between}
+.desk-recent button .icon {width:13px;height:13px}
+.desk-recent a:is(:hover,[aria-current]) {background:var(--academic-soft);color:var(--ink)}
+@media(max-height:790px){.desk-recent a:nth-of-type(n+3) {display:none}}
+@media(max-height:680px){.desk-recent a {display:none}}
+.desk-history-list {max-height:52dvh;overflow:auto;margin-bottom:10px}
+.desk-history-list a {display:flex;align-items:center;gap:12px;padding:12px;border-radius:8px;overflow-wrap:anywhere}
+.desk-history-list a:hover {background:var(--academic-soft)}
+.desk-history-list small {color:var(--muted);margin-left:auto;flex:none}
+@media(min-width:761px){
+  :root[data-mm-ui] .desk-layout .shell {margin-left:var(--desk-width)}
+  :root[data-mm-ui] .desk-layout.desk-folded .shell {margin-left:0}
+  .desk-layout.desk-folded .desk-sidebar {display:none}
+  .desk-layout.desk-folded .menu-toggle {display:inline-grid;color:var(--muted)}
+}
+@media(max-width:760px){
+  .desk-layout {--desk-width:min(282px,88vw)}
+  .desk-layout:not(.nav-open) .desk-sidebar {visibility:hidden}
+  :root[data-mm-ui] .desk-sidebar :is(.nav-item,.desk-search,.desk-more) {min-height:44px}
+  .desk-search kbd {display:none}
+  #desk-more {inset:auto 0 12px;margin:auto;width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
+  #desk-more::backdrop {background:#10182938}
+}
+@media(max-height:620px){
+  .desk-brand {margin-bottom:6px}
+  .desk-attribution span {display:none}
+  .desk-utilities {padding-top:10px}
+  #desk-more {bottom:10px;max-height:calc(100dvh - 20px)}
+}
 :root[data-mm-ui] main[data-academic-page] {font-size:14px;line-height:1.65;min-width:0}
+
+/* A quiet start screen and a compact follow-up composer for the same conversation. */
+.desk-layout:has(.chat-desk) {--desk-rule:color-mix(in srgb,var(--ink) 13%,var(--white));--desk-tint:color-mix(in srgb,var(--ink) 4%,var(--white))}
+:root[data-mm-ui] .desk-layout:has(.chat-desk) .shell {display:flex;flex-direction:column;background:var(--white);height:100dvh;min-height:550px}
+:root[data-mm-ui] .desk-layout:has(.chat-desk) .topbar {min-height:60px;padding-block:12px;border:0}
+:root[data-mm-ui] .desk-layout:has(.chat-desk) .main {display:flex;flex-direction:column;flex:1;min-height:0;width:100%;padding-block:0 15px}
+.desk-layout:has(.chat-desk) .page-footer {margin-top:12px;flex:none}
+.chat-desk {display:flex;flex-direction:column;min-height:0;flex:1;margin:0 auto;width:min(850px,100%);position:relative}
+.desk-thread-head {display:flex;gap:10px;align-items:center;margin:4px 0 10px}
+.desk-thread-head .btn {white-space:nowrap;margin-left:auto}
+:root[data-mm-ui] .desk-thread-head h1 {min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-family:inherit;font-size:17px;margin:0}
+.chat-desk:not(.has-messages) .desk-thread-head {display:none}
+:root[data-mm-ui] .desk-layout .top-actions .academic-expand-bar button {background:transparent;box-shadow:none;border:0;color:var(--muted);padding:6px;min-height:32px}
+.desk-layout .top-actions .academic-expand-bar button span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.desk-layout .top-actions .academic-expand-bar {order:-1}
+.desk-layout:has(.chat-desk) .page-footer>span {display:none}
+.desk-layout:has(.chat-desk) .page-footer {justify-content:flex-end}
+.desk-compose {flex:none;min-width:0}
+.chat-desk:not(.has-messages) .desk-compose {margin:auto 0;padding-bottom:5vh}
+.desk-greeting {text-align:center;margin:0 auto 36px}
+.desk-greeting img {width:233px;height:86px;display:block;object-fit:contain;margin:0 auto 14px;opacity:.94}
+:root[data-mm-ui] .desk-greeting h1 {font-family:inherit;font-size:clamp(26px,2.3vw,34px);font-weight:600;letter-spacing:.01em;text-wrap:balance}
+.desk-shortcuts {display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin:0 0 13px 3px}
+.desk-shortcuts :is(button,a) {font-size:14px;font-weight:400;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:7px 14px;background:var(--white);border:1px solid var(--desk-rule);border-radius:20px;color:var(--desk-text);line-height:1.4}
+.desk-shortcuts .icon,.desk-toolbar .icon {width:16px;height:16px}
+.desk-shortcuts :is(button,a):hover,.desk-toolbar summary:hover,.desk-toolbar details[open] summary,.desk-options :is(a,button):hover {background:var(--desk-tint);color:var(--ink)}
+.desk-box {padding:18px 17px 14px 20px;background:var(--white);border:1px solid var(--desk-rule);border-radius:23px;box-shadow:0 5px 22px #1724400b,0 1px 4px #17244008}
+.desk-box:focus-within {border-color:color-mix(in srgb,var(--ink) 29%,var(--white));box-shadow:0 6px 24px #1724400e}
+:root[data-mm-ui] .desk-box textarea {display:block;width:100%;border:0;outline:none;resize:none;font-size:16px;line-height:1.65;padding:0 3px;margin:0 0 12px;max-height:min(210px,26dvh);min-height:76px;overflow-y:auto}
+:root[data-mm-ui] .desk-box textarea::placeholder {opacity:.78}
+.desk-toolbar {display:flex;align-items:center;gap:7px;position:relative}
+.desk-toolbar summary,.desk-send,.desk-options :is(button,a) {display:flex;align-items:center;gap:7px;list-style:none;background:transparent;border:0;cursor:pointer;font:inherit;color:var(--desk-text)}
+.desk-toolbar summary::-webkit-details-marker {display:none}
+.desk-toolbar summary {padding:6px 9px;border-radius:9px;font-size:13px;line-height:1.4;min-height:34px}
+.desk-toolbar summary:focus-visible {outline:2px solid var(--teal);outline-offset:2px}
+.desk-toolbar summary .icon:last-child:not(:only-child) {width:13px;height:13px;transform:rotate(90deg)}
+.desk-tools summary,.desk-send {width:36px;height:36px;padding:0;justify-content:center;border-radius:50%;background:var(--desk-tint);flex:none}
+.desk-toolbar .desk-tools summary .icon {width:20px;height:20px}
+.desk-tools[open] summary .icon {transform:rotate(45deg)}
+.desk-target {margin-left:auto}
+.desk-send {background:var(--teal);color:var(--academic-on-brand)}
+.desk-send:disabled {opacity:.32;cursor:default}
+.desk-toolbar .desk-send .icon {width:22px;height:22px;transform:rotate(-90deg);stroke-width:2}
+.desk-hint {font-size:12px;line-height:1.55;text-align:center;color:var(--muted);margin-top:14px}
+.desk-options {position:absolute;bottom:calc(100% + 10px);left:0;z-index:10;min-width:min(210px,100%);max-width:100%;max-height:min(320px,51dvh);overflow-y:auto;overscroll-behavior:contain;background:var(--white);border-radius:14px;border:1px solid var(--desk-rule);box-shadow:0 10px 34px #1620381c,0 2px 6px #1720330a;padding:6px}
+.desk-modes .desk-options {left:43px;width:min(308px,calc(100% - 43px))}
+.desk-target .desk-options {left:auto;right:0}
+.desk-options :is(button,a) {width:100%;text-align:left;line-height:1.5;border-radius:9px;padding:10px;gap:10px;font-size:14px;overflow-wrap:anywhere}
+.desk-options strong {font-weight:500;color:var(--ink)}
+.desk-options small {display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.desk-options button[aria-pressed] .icon:last-child {margin-left:auto;visibility:hidden}
+.desk-options button[aria-pressed="true"] .icon:last-child {visibility:visible}
+.desk-transcript {min-height:0;overflow:auto;scrollbar-width:thin}
+.has-messages .desk-transcript {flex:1;padding:20px 10px;min-height:100px;margin-bottom:10px}
+.has-messages .desk-box textarea#question {min-height:54px;max-height:18dvh}
+:root[data-mm-ui] .desk-layout .chat-desk .desk-transcript .message {padding:0;background:transparent;margin:0 0 25px}
+.chat-desk .message-content,.chat-desk .message-content pre {font-size:15px;line-height:1.8}
+.chat-desk .message.user .message-content {flex:0 1 auto;max-width:86%;margin-left:auto;padding:11px 17px;background:var(--desk-tint);border-radius:16px}
+.chat-desk .message.user :is(.message-icon,.message-content>strong) {display:none}
+@media (max-width:760px){
+  :root[data-mm-ui] .desk-layout:has(.chat-desk) .main {padding-inline:13px}
+  .desk-greeting {margin-bottom:23px}
+  .desk-greeting img {width:180px;height:66px}
+  .desk-shortcuts {gap:6px;margin-left:0}
+  .desk-shortcuts :is(button,a) {padding:7px 10px;font-size:13px;gap:5px}
+  .desk-box {padding:15px 10px 10px;border-radius:18px}
+  .desk-toolbar {gap:3px}
+  .desk-toolbar summary {gap:3px;font-size:12px;padding-inline:5px}
+  .desk-toolbar summary .icon:first-child:not(:only-child) {display:none}
+  .desk-modes .desk-options {left:0;width:100%}
+  .chat-desk:not(.has-messages) .desk-compose {padding-bottom:0}
+  .desk-thread-head button.btn {font-size:11px;padding:6px 8px}
+  .desk-layout .breadcrumb>span:nth-child(2) {display:none}
+  .desk-layout .top-actions .academic-expand-bar {order:0}
+  .desk-layout .desk-toolbar details {min-width:0}
+  .desk-toolbar summary span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .desk-tools {flex-shrink:0}
+  .desk-layout:has(.chat-desk) .page-footer {justify-content:center}
+  :root[data-mm-ui] .desk-layout:has(.chat-desk) .top-actions {gap:4px}
+  :root[data-mm-ui] .desk-layout:has(.chat-desk) .academic-language-face {min-width:56px}
+  :root[data-mm-ui] .desk-layout:has(.chat-desk) .academic-theme button {width:26px}
+  :root:not(:lang(zh)) .desk-shortcuts {flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;padding-bottom:5px}
+  :root:not(:lang(zh)) .desk-shortcuts>* {flex:none}
+  :root:not(:lang(zh)) .desk-shortcuts>*:focus-visible {outline-offset:-3px}
+  .desk-hint {font-size:11px}
+}
+@media (max-height:680px){
+  .desk-greeting img {display:none}
+  .desk-greeting {margin-bottom:18px}
+  .chat-desk:not(.has-messages) .desk-compose {padding-bottom:0}
+}
+@media(max-width:360px){
+  .desk-layout .desk-shortcuts .icon {display:none}
+  .desk-layout .desk-shortcuts :is(a,button) {padding-inline:9px}
+  :root[data-mm-ui] .desk-layout .desk-greeting h1 {font-size:23px}
+  :root[data-mm-ui] .desk-layout:has(.chat-desk) .topbar {padding-inline:10px}
+}
 :root[data-mm-ui] main .academic-page-banner {position:relative;isolation:isolate;overflow:hidden;background:var(--white);border:1px solid var(--line);border-radius:12px;min-height:116px;padding:20px 26px;margin-bottom:22px;display:block}
 :root[data-mm-ui] .academic-page-banner::after {content:"";position:absolute;z-index:-1;right:12px;top:0;width:35%;height:100%;background:url('design/uiux-b-prototype/assets/campus-watercolor-v1.png') right center/contain no-repeat;opacity:.35;pointer-events:none}
 :root[data-mm-ui] .academic-page-intro {max-width:65%}

@@ -9,3 +9,35 @@ Object.assign(window.MMAcademicMessages,{"比赛诚信":["Competition integrity"
 Object.assign(window.MMAcademicMessages,{"制定监督计划":["Create a supervision plan","Создать план контроля"],"查看反馈":["View feedback","Посмотреть отзыв"]});
 
 Object.assign(window.MMAcademicMessages,{"全屏":["Fullscreen","На весь экран"],"退出全屏":["Exit fullscreen","Выйти из полноэкранного режима"],"Esc 退出全屏":["Esc to exit fullscreen","Esc — выход из полноэкранного режима"]});
+
+Object.assign(window.MMAcademicMessages,{
+  "教师端导航":["Teacher navigation","Навигация преподавателя"],
+  "学生端导航":["Student navigation","Навигация студента"],
+  "学习总览":["Learning overview","Обзор обучения"],
+  "今天想解决什么建模问题？":["What would you like to model today?","Какую задачу по моделированию решим сегодня?"],
+  "搜索功能":["Find a tool","Поиск функций"],
+  "未找到匹配的功能":["No matching tools","Ничего не найдено"],
+  "收起侧栏":["Hide sidebar","Скрыть боковую панель"],
+  "展开侧栏":["Show sidebar","Показать боковую панель"],
+  "更多":["More","Ещё"],
+  "更多工具":["More tools","Ещё инструменты"],
+  "新对话":["New chat","Новый чат"],
+  "上传论文":["Upload a paper","Загрузить статью"],
+  "暂无对话记录":["No conversations yet","Пока нет чатов"],
+  "对话记录":["Chat history","История чатов"],
+  "今天想从哪里开始？":["Where shall we start today?","С чего начнём сегодня?"],
+  "输入建模问题":["Enter a modeling question","Введите вопрос по моделированию"],
+  "输入建模问题，或粘贴想讨论的论文片段…":["Ask a modeling question or paste a passage from a paper…","Задайте вопрос по моделированию или вставьте фрагмент статьи…"],
+  "发布任务":["Create a task","Создать задание"],
+  "成绩对照":["Compare grades","Сравнить оценки"],
+  "AI 对话":["AI chat","Чат с ИИ"],
+  "AI 未开通":["AI unavailable","ИИ недоступен"],
+  "正在等待 AI 回复…":["Waiting for a reply…","Ожидание ответа ИИ…"],
+  "知识库检索":["Library search","Поиск в базе"],
+  "保存问题并检索知识库，不调用 AI。":["Saves your question and searches the library without AI.","Запрос сохранится. Поиск по базе знаний выполняется без ИИ."],
+  "问题、对话历史及匹配的资料片段将发送给 AI。":["Your question, chat history and matching excerpts will be sent to the AI.","Вопрос, история чата и найденные фрагменты будут отправлены ИИ."],
+  "解释概念、符号与公式":["Explain concepts, notation and formulas","Разобрать понятия, обозначения и формулы"],
+  "比较建模方法与适用条件":["Compare approaches and when to use them","Сравнить методы и условия их применения"],
+  "梳理下一步行动和检查点":["Identify next steps and checkpoints","Определить следующие шаги и критерии проверки"],
+  "讨论模型局限与验证设计":["Discuss model limitations and validation","Обсудить ограничения и проверку модели"]
+});

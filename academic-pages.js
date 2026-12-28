@@ -150,13 +150,15 @@
  }
  function fullscreen(main,view){
   const route=view.route;
-  const allowed=route==='tutor'||route==='chat'||(route==='papers'&&!!main.querySelector('.lab-layout'))||(route==='writing'&&!!main.querySelector('#writing-form'))||(route==='workspace'&&!!main.querySelector('.writing-preview'));
+  const allowed=!!main.querySelector('.chat-desk')||route==='chat'||(route==='papers'&&!!main.querySelector('.lab-layout'))||(route==='writing'&&!!main.querySelector('#writing-form'))||(route==='workspace'&&!!main.querySelector('.writing-preview'));
   const identity=key(route,`${view.space||''}:${view.recordId||''}`);
   if(expanded&&(!allowed||expanded.identity!==identity))leaveExpanded(false);
   if(!allowed)return;
-  const intro=main.querySelector('.academic-page-intro');if(!intro)return;
-  let home=intro.querySelector(':scope>.actions');if(!home){home=el('div','actions');intro.append(home);}
-  const bar=el('div','academic-expand-bar'),label=el('strong','academic-expand-title',main.querySelector('h1')?.textContent||'');
+  const desk=!!main.querySelector('.chat-desk');
+  const intro=main.querySelector('.academic-page-intro');
+  let home=desk?main.closest('.shell').querySelector('.top-actions'):intro?.querySelector(':scope>.actions');
+  if(!home){if(!intro)return;home=el('div','actions');intro.append(home);}
+  const bar=el('div','academic-expand-bar'),label=el('strong','academic-expand-title',desk?'AI 建模导师':main.querySelector('h1')?.textContent||'');
   label.setAttribute('data-ui-label','');
   const hint=el('small','academic-expand-hint','Esc 退出全屏');hint.setAttribute('data-ui-label','');
   const button=el('button','btn small');button.type='button';button.setAttribute('aria-controls',main.id);button.setAttribute('aria-pressed','false');
@@ -177,7 +179,7 @@
   if(expanded){const top=expanded.main.scrollTop;expanded={...expanded,main,bar,home};applyExpanded(main,bar);main.scrollTop=top;}
  }
  document.addEventListener('keydown',event=>{
-  if(event.key==='Escape'&&!event.isComposing&&expanded&&!document.querySelector('dialog[open]')){event.preventDefault();leaveExpanded();}
+  if(event.key==='Escape'&&!event.isComposing&&expanded&&!document.querySelector('dialog[open],.desk-toolbar details[open]')){event.preventDefault();leaveExpanded();}
  });
  document.addEventListener('fullscreenchange',()=>{if(nativeOwned&&document.fullscreenElement!==expandRoot)leaveExpanded();});
  function mount(view={}){

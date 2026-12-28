@@ -47,9 +47,84 @@
   face.addEventListener('pointerup',e=>{if(!start||start.id!==e.pointerId)return;const dx=e.clientX-start.x,dy=e.clientY-start.y;start=null;if(face.hasPointerCapture(e.pointerId))face.releasePointerCapture(e.pointerId);if(Math.abs(dx)>=28&&Math.abs(dx)>Math.abs(dy))cycle(dx<0?1:-1);});
   face.addEventListener('pointercancel',()=>{start=null;});return box;
  }
+ // The shared panel only navigates via existing links. It never submits or rebuilds a form.
+
+ const smallScreen=matchMedia('(max-width:760px)');
+ function deskPanel(){
+  const foldKey='mathmodel-'+view.space+'-sidebar-folded';
+  const layout=document.querySelector('.desk-layout'),side=layout?.querySelector('.desk-sidebar');
+  if(!side||side.dataset.ready)return;
+  side.dataset.ready='true';
+  const expand=layout.querySelector('.menu-toggle'),fold=side.querySelector('.desk-fold');
+  const search=side.querySelector('.desk-search'),finder=layout.querySelector('.desk-finder');
+  const input=finder.querySelector('input'),results=finder.querySelector('.desk-results');
+  const options=[...results.querySelectorAll('a')],more=side.querySelector('#desk-more');
+  // On mobile the same buttons control the drawer, independently of the desktop preference.
+  try{layout.classList.toggle('desk-folded',localStorage.getItem(foldKey)==='1');}catch{}
+  expand.removeAttribute('data-action');
+  expand.setAttribute('aria-label','展开侧栏');
+  expand.setAttribute('title','展开侧栏');
+  expand.setAttribute('aria-controls',side.id);
+  expand.setAttribute('data-ui-attributes','');
+  function toggle(open){
+   if(smallScreen.matches){
+    layout.classList.toggle('nav-open',open);
+   }else{
+    layout.classList.toggle('desk-folded',!open);
+    try{localStorage.setItem(foldKey,open?'0':'1');}catch{}
+   }
+   (open?fold:expand).focus({preventScroll:true});
+  }
+  expand.addEventListener('click',()=>toggle(true));
+  fold.addEventListener('click',()=>toggle(false));
+  if(/Mac|iPhone|iPad/.test(navigator.platform))search.querySelector('kbd').textContent='⌘ K';
+  function filter(){
+   const query=input.value.trim().toLowerCase();
+   for(const link of options)link.hidden=!(link.textContent+' '+link.dataset.caption).toLowerCase().includes(query);
+   results.querySelector('p').hidden=options.some(link=>!link.hidden);
+   results.scrollTop=0;
+  }
+  search.addEventListener('click',()=>{
+   if(document.querySelector('dialog[open]'))return;
+   if(more.matches(':popover-open'))more.hidePopover();
+   input.value='';filter();finder.showModal();input.focus();
+  });
+  input.addEventListener('input',filter);
+  finder.addEventListener('keydown',e=>{
+   if(e.isComposing||e.keyCode===229)return;
+   const visible=options.filter(link=>!link.hidden);
+   if(!visible.length)return;
+   if(e.key==='Enter'&&e.target===input){e.preventDefault();visible[0].click();return;}
+   if(!['ArrowUp','ArrowDown'].includes(e.key))return;
+   e.preventDefault();
+   const index=visible.indexOf(e.target)+(e.key==='ArrowDown'?1:-1);
+   (visible[index]||input).focus();
+  });
+  finder.addEventListener('click',e=>{
+   if(e.target===finder||e.target.closest('button,a'))finder.close();
+  });
+  layout.addEventListener('click',e=>{
+   const link=e.target.closest('.desk-sidebar a,.desk-results a');
+   if(!link)return;
+   if(more.matches(':popover-open'))more.hidePopover();
+   if(smallScreen.matches&&layout.classList.contains('nav-open'))toggle(false);
+  });
+ }
+ document.addEventListener('keydown',e=>{
+  if(e.defaultPrevented||e.isComposing||document.querySelector('dialog[open]')||root.classList.contains('mm-expanded-view'))return;
+  const side=document.querySelector('.desk-sidebar');
+  if(!side)return;
+  if(e.key==='Escape'&&smallScreen.matches&&side.closest('.nav-open')&&!side.querySelector(':popover-open')){
+   side.querySelector('.desk-fold').click();
+  }
+  if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='k'&&!e.target.closest('input,textarea,select,[contenteditable]')){
+   e.preventDefault();side.querySelector('.desk-search').click();
+  }
+ });
  function mount(metadata){
   if(metadata)view=metadata;
   window.MMAcademicPages?.mount(view);
+  if(view.space==='mentor'||view.space==='student')deskPanel();
   const host=document.querySelector('.top-actions')||document.querySelector('.portal-page');
   if(host&&!host.querySelector('.academic-controls')){const box=controls();if(host.matches('.portal-page'))host.querySelector('.portal-brand').after(box);else host.prepend(box);}
   document.querySelectorAll('.brand-symbol').forEach(el=>{if(!el.querySelector('img'))el.innerHTML='<img class="academic-logo" src="design/uiux-b-prototype/assets/association-logo.png" alt="数学建模协会会标">';});
