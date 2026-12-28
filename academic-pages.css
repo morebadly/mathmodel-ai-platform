@@ -273,6 +273,13 @@
 .has-messages .desk-box textarea#question {min-height:54px;max-height:18dvh}
 :root[data-mm-ui] .desk-layout .chat-desk .desk-transcript .message {padding:0;background:transparent;margin:0 0 25px}
 .chat-desk .message-content,.chat-desk .message-content pre {font-size:15px;line-height:1.8}
+.chat-desk .message-content .rich-message {white-space:normal}
+.chat-desk .rich-message strong {display:inline;font-size:inherit;color:inherit;font-weight:600;margin:0}
+.chat-desk .rich-message :is(p,ol,ul) {margin-block:.6em}
+.chat-desk .rich-message :is(ol,ul) {padding-inline-start:1.6em}
+.chat-desk .rich-message li+li {margin-top:.24em}
+.chat-desk .rich-message > :first-child {margin-top:0}
+.chat-desk .rich-message > :last-child {margin-bottom:0}
 .chat-desk .message.user .message-content {flex:0 1 auto;max-width:86%;margin-left:auto;padding:11px 17px;background:var(--desk-tint);border-radius:16px}
 .chat-desk .message.user :is(.message-icon,.message-content>strong) {display:none}
 @media (max-width:760px){
